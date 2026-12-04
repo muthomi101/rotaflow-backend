@@ -83,7 +83,7 @@ Node.js 20 is the version used by the Docker image.
 
 ```bash
 git clone https://github.com/muthomi101/rotaflow-backend.git
-cd rotflow-backend
+cd rotaflow-backend
 npm install
 ```
 
@@ -127,10 +127,20 @@ curl -X POST http://localhost:5000/api/employers/EMPLOYER_ID/schedule \
 
 `restPerWeek` controls the attempted rest-week distribution. Each employee receives an entry for all four weeks, with one randomly selected week marked `rest` and the remaining weeks marked `work`. Existing schedules for the employer are deleted before the new entries are created.
 
+## Testing
+
+```bash
+npm test
+npm run test:unit
+npm run test:e2e
+npm run test:coverage
+```
+
+The unit suite mocks database and controller dependencies. The E2E suite starts the Express app with Supertest and mocks the data layer where no test database is configured.
+
 ## Notes and current behavior
 
 - Employer registration and login use National ID plus password credentials.
 - JWT generation exists, but the current route handlers do not appear to enforce authentication middleware globally or on individual routes.
 - CORS allows `http://localhost:5173` and `https://rotaflow-frontend.vercel.app`.
-- The package has a placeholder test script and no automated test suite yet.
 - `sequelize.sync({ alter: true })` updates database models automatically at startup; migrations are also stored in `migrations/`.
