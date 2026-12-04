@@ -1,78 +1,136 @@
-# Rotaflow Backend API
+# Rotaflow Backend
 
-> An automated workforce scheduling and shift management REST API engineered with **Node.js**, **Express.js**, **PostgreSQL**, **Docker**, and **Swagger**.
+A Node.js REST API for employer account management, employee and role management, and four-week workforce schedule generation.
 
-Rotaflow solves complex shift generation by implementing custom business logic that automates 4-week cyclical rotations (3 weeks active shift work, 1 week rest off) across multi-role workforce teams.
+The scheduler assigns each employee to work or rest across weeks 1–4. The API replaces the employer's existing schedule and assigns a random rest week per employee, with `restPerWeek` used to limit how many employees can share a rest week.
 
----
+## Features
 
-## 🏛️ System Architecture & Domain Design
+- Employer registration and login with bcrypt password hashing and JWT responses
+- Employer CRUD operations
+- Employee CRUD operations scoped to an employer
+- Employer-specific workforce role CRUD operations
+- Four-week work/rest schedule generation
+- Employee and role information included in generated schedule responses
+- Swagger/OpenAPI documentation
+- Docker and Docker Compose support
 
-The API is structured with clean separation of concerns across core modules:
+## Tech stack
 
-| Module | Core Logic & Responsibilities |
-| :--- | :--- |
-| **`Auth & RBAC`** | JWT-based authentication with role-based access control (`ADMIN`, `MANAGER`, `WORKER`). |
-| **`Worker Management`** | Profile management, availability tracking, and role assignment. |
-| **`Scheduler Engine`** | Algorithmic shift generator enforcing cyclical work/rest constraints (3:1 rotation logic). |
-| **`Reporting & Export`** | Printable schedule generation and output formatting. |
+- Node.js 20
+- Express 5
+- PostgreSQL
+- Sequelize 6
+- bcrypt and JSON Web Tokens
+- Swagger UI and swagger-jsdoc
+- Docker and Docker Compose
 
----
+## Project structure
 
-## 💡 Engineering Highlights
-
-### 1. Algorithmic Shift Generation Engine
-* **Deterministic Rotation Logic:** Computes future shift assignments programmatically across a 28-day sliding cycle, ensuring strict compliance with operational rules (21 days active / 7 days rest).
-* **Conflict Prevention:** Validates worker availability and role dependencies to prevent double-booking or compliance violations.
-
-### 2. Enterprise Integration Readiness
-* **Containerized Workflows:** Fully Dockerized development and production setup with PostgreSQL container orchestration.
-* **OpenAPI Documentation:** Standardized API contracts documented via Swagger UI for front-end and mobile consumption.
-
----
-
-## 🛠️ Tech Stack
-
-* **Runtime:** Node.js (v18+)
-* **Framework:** Express.js
-* **Database:** PostgreSQL
-* **Authentication:** JSON Web Tokens (JWT) + bcrypt passkey hashing
-* **Documentation:** Swagger / OpenAPI
-* **DevOps & Infrastructure:** Docker, Docker Compose, Render
-
----
-
-## ⚙️ Quickstart (Docker Setup)
-
-### 1. Clone & Configure
-```bash
-git clone https://github.com/<your-new-username>/rotaflow-backend.git
-cd rotaflow-backend
-cp .env.example .env
+```text
+src/
+  server.js          Application entry point and middleware setup
+  config/            PostgreSQL/Sequelize configuration
+  controllers/       HTTP request and database operations
+  models/            Sequelize Employer, Employee, Role, and Schedule models
+  routes/            Employer, employee, role, and schedule routes
+  swagger/           Swagger/OpenAPI setup and schemas
+migrations/          Database migration files
+Dockerfile           Node 20 container image
+docker-compose.yaml  Docker Compose development service
+package.json         npm scripts and dependencies
+setup.sh             Initial project scaffolding script
 ```
 
-### 2. Spin Up Containers
-```bash
-docker-compose up --build -d
-```
+## API routes
 
-### 3. API Documentation
-Access the interactive OpenAPI interface at:
+All application routes are mounted below `/api`.
+
+| Resource | Routes |
+| --- | --- |
+| Employers | `POST /api/employers/register`, `POST /api/employers/login`, `GET /api/employers`, `GET /api/employers/:id`, `PUT /api/employers/:id`, `DELETE /api/employers/:id` |
+| Employees | `POST`, `GET`, `PUT`, and `DELETE` under `/api/employers/:employerId/employees` |
+| Roles | `POST`, `GET`, `PUT`, and `DELETE` under `/api/employers/:employerId/roles` |
+| Schedules | `POST /api/employers/:employerId/schedule` |
+
+Swagger documentation is available at:
+
 ```text
 http://localhost:5000/api-docs
 ```
 
----
+## Environment variables
 
-## 🧪 Verification & Features Checklist
+Create a `.env` file in the repository root:
 
-- [x] JWT Token Authentication & Protected Route Guards
-- [x] Role-Based Access Control (RBAC)
-- [x] Cyclical Worker Scheduling Algorithm (3 Weeks On / 1 Week Off)
-- [x] Swagger API Documentation
-- [x] Containerized Docker Deployment Setup
+```dotenv
+PORT=5000
+DATABASE_URL=postgres://username:password@host:5432/rotaflow
+JWT_SECRET=your-secret-key
+```
 
----
+- `PORT` is optional and defaults to `5000`.
+- `DATABASE_URL` is required by the Sequelize connection.
+- `JWT_SECRET` is optional in the current implementation but should be set in every deployed environment. When unset, the employer controller uses `supersecretkey`.
 
-> *Note 1: Architected and developed as a specialized workforce scheduling service.*
-> *Note 2: This project was originally conceptualized, architected, and migrated from my previous developer profile.*
+The database configuration currently enables SSL with `rejectUnauthorized: false` for PostgreSQL connections.
+
+## Local setup
+
+### Node.js
+
+Node.js 20 is the version used by the Docker image.
+
+```bash
+git clone https://github.com/muthomi101/rotaflow-backend.git
+cd rotflow-backend
+npm install
+```
+
+Create `.env`, then start the API:
+
+```bash
+npm start
+```
+
+For automatic restarts during development:
+
+```bash
+npm run dev
+```
+
+The server starts only after Sequelize connects and runs `sequelize.sync({ alter: true })`. The health/test route is:
+
+```text
+GET http://localhost:5000/
+```
+
+### Docker Compose
+
+The Compose file starts the backend only; it does not start a PostgreSQL container. Supply a PostgreSQL `DATABASE_URL` in `.env` or add database environment configuration to the service.
+
+```bash
+docker compose up --build
+```
+
+The backend is published on port `5000` and runs `npm run dev` in the container.
+
+## Schedule generation
+
+Generate a four-week schedule for an employer:
+
+```bash
+curl -X POST http://localhost:5000/api/employers/EMPLOYER_ID/schedule \
+  -H "Content-Type: application/json" \
+  -d '{"restPerWeek": 2}'
+```
+
+`restPerWeek` controls the attempted rest-week distribution. Each employee receives an entry for all four weeks, with one randomly selected week marked `rest` and the remaining weeks marked `work`. Existing schedules for the employer are deleted before the new entries are created.
+
+## Notes and current behavior
+
+- Employer registration and login use National ID plus password credentials.
+- JWT generation exists, but the current route handlers do not appear to enforce authentication middleware globally or on individual routes.
+- CORS allows `http://localhost:5173` and `https://rotaflow-frontend.vercel.app`.
+- The package has a placeholder test script and no automated test suite yet.
+- `sequelize.sync({ alter: true })` updates database models automatically at startup; migrations are also stored in `migrations/`.
