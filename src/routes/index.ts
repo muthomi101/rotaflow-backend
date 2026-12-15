@@ -1,7 +1,7 @@
 import express from "express";
 
-import authRoutes from "./authRoutes";
-import organizationRoutes from "./organizationRoutes";
+import authRoutes from "./authRoutes.js";
+import organizationRoutes from "./organizationRoutes.js";
 
 const router = express.Router();
 

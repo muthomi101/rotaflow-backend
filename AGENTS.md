@@ -1,6 +1,6 @@
 # Rotaflow Backend — project notes
 
-Stack: Node 22 + TypeScript (strict), Express 5, Prisma 6 + PostgreSQL 16,
+Stack: Node 22 + TypeScript (strict), Express 5, Prisma 7 + PostgreSQL 16,
 Zod 4, Vitest + Supertest, Docker, GitHub Actions CI. Default branch: `main`
 (verify via `origin/HEAD`).
 
@@ -39,5 +39,6 @@ Copy `.env.example` → gitignored `.env`. Parallel worktrees: distinct
 - Migrations: reviewed SQL; hand-adjust when data must be preserved/discarded (document in PR)
 - Integration suites share one DB + TRUNCATE in beforeEach → `fileParallelism: false`
 - Schedule generation is deterministic (pure engine in `src/services/schedulingEngine.ts`)
-- Prisma 7 upgrade pending (own PR); until then CI audit gate is critical-only
-  (see comment in `.github/workflows/ci.yml`)
+- Prisma 7: pg driver adapter (`@prisma/adapter-pg`), generated client in
+  `src/generated/prisma` (generated, gitignored — never hand-edit); CI audit
+  gate is `high` (see comment in `.github/workflows/ci.yml`)

@@ -1,13 +1,13 @@
 import bcrypt from "bcryptjs";
 import type { Request, Response } from "express";
 
-import { prisma } from "../config/prisma";
-import { HttpError } from "../middleware/errorHandler";
-import { publicUserSelect } from "../services/authService";
-import { lockOrganizationAdvisory } from "../utils/advisoryLock";
-import { paramValue } from "../utils/params";
-import { paginated, parsePagination } from "../utils/pagination";
-import type { CreateUserBody, UpdateUserBody } from "../validation/schemas";
+import { prisma } from "../config/prisma.js";
+import { HttpError } from "../middleware/errorHandler.js";
+import { publicUserSelect } from "../services/authService.js";
+import { lockOrganizationAdvisory } from "../utils/advisoryLock.js";
+import { paramValue } from "../utils/params.js";
+import { paginated, parsePagination } from "../utils/pagination.js";
+import type { CreateUserBody, UpdateUserBody } from "../validation/schemas.js";
 
 export const createUser = async (req: Request, res: Response) => {
   const body = req.body as CreateUserBody;

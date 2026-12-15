@@ -1,13 +1,17 @@
-import type { Prisma, SchedulePeriod } from "@prisma/client";
+import type { Prisma, SchedulePeriod } from "../generated/prisma/client.js";
 import type { Request, Response } from "express";
 
-import { prisma } from "../config/prisma";
-import { HttpError } from "../middleware/errorHandler";
-import * as schedulingService from "../services/schedulingService";
-import { addDays, formatDate } from "../services/schedulingService";
-import { paramValue } from "../utils/params";
-import { paginated, parsePagination } from "../utils/pagination";
-import type { CreatePeriodBody, GeneratePeriodBody, UpdatePeriodBody } from "../validation/schemas";
+import { prisma } from "../config/prisma.js";
+import { HttpError } from "../middleware/errorHandler.js";
+import * as schedulingService from "../services/schedulingService.js";
+import { addDays, formatDate } from "../services/schedulingService.js";
+import { paramValue } from "../utils/params.js";
+import { paginated, parsePagination } from "../utils/pagination.js";
+import type {
+  CreatePeriodBody,
+  GeneratePeriodBody,
+  UpdatePeriodBody,
+} from "../validation/schemas.js";
 
 const MAX_PERIOD_DAYS = 366;
 const DAY_MS = 86_400_000;

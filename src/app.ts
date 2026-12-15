@@ -2,11 +2,11 @@ import cors from "cors";
 import express, { type Express, type RequestHandler } from "express";
 import { randomUUID } from "node:crypto";
 
-import { env, type AppConfig } from "./config/env";
-import { prisma } from "./config/prisma";
-import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
-import routes from "./routes";
-import { setupSwagger } from "./swagger/swagger";
+import { env, type AppConfig } from "./config/env.js";
+import { prisma } from "./config/prisma.js";
+import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
+import routes from "./routes/index.js";
+import { setupSwagger } from "./swagger/swagger.js";
 
 const READY_TIMEOUT_MS = 2_000;
 

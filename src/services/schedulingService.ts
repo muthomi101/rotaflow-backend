@@ -1,9 +1,9 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "../generated/prisma/client.js";
 
-import { prisma } from "../config/prisma";
-import { HttpError } from "../middleware/errorHandler";
-import type { GeneratePeriodBody } from "../validation/schemas";
-import { buildSchedule, type EngineEmployee } from "./schedulingEngine";
+import { prisma } from "../config/prisma.js";
+import { HttpError } from "../middleware/errorHandler.js";
+import type { GeneratePeriodBody } from "../validation/schemas.js";
+import { buildSchedule, type EngineEmployee } from "./schedulingEngine.js";
 
 const DAY_MS = 86_400_000;
 /** Work days before the period start that seed cross-period fairness. */
@@ -55,7 +55,7 @@ export async function lockPeriodRow(
 
 // The advisory-lock helper lives in utils (shared with user management);
 // re-exported here for the existing scheduling call sites.
-export { lockOrganizationAdvisory } from "../utils/advisoryLock";
+export { lockOrganizationAdvisory } from "../utils/advisoryLock.js";
 
 /**
  * Generate (or regenerate) a DRAFT period's assignments. Replaces the

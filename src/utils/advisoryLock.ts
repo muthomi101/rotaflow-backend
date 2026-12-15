@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "../generated/prisma/client.js";
 
 /**
  * Per-organization advisory lock, held to transaction end. Serializes

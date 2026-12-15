@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { HttpError } from "../../src/middleware/errorHandler";
-import { paginated, parsePagination } from "../../src/utils/pagination";
+import { HttpError } from "../../src/middleware/errorHandler.js";
+import { paginated, parsePagination } from "../../src/utils/pagination.js";
 
 describe("parsePagination", () => {
   it("defaults to page 1, limit 25", () => {

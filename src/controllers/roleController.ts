@@ -1,11 +1,11 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "../generated/prisma/client.js";
 import type { Request, Response } from "express";
 
-import { prisma } from "../config/prisma";
-import { HttpError } from "../middleware/errorHandler";
-import { paramValue } from "../utils/params";
-import { paginated, parsePagination } from "../utils/pagination";
-import type { CreateRoleBody, UpdateRoleBody } from "../validation/schemas";
+import { prisma } from "../config/prisma.js";
+import { HttpError } from "../middleware/errorHandler.js";
+import { paramValue } from "../utils/params.js";
+import { paginated, parsePagination } from "../utils/pagination.js";
+import type { CreateRoleBody, UpdateRoleBody } from "../validation/schemas.js";
 
 // Create a new role for an organization
 export const createRole = async (req: Request, res: Response) => {

@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 
-import { HttpError } from "./errorHandler";
+import { HttpError } from "./errorHandler.js";
 
 interface SchemaLike {
   parse: (data: unknown) => unknown;

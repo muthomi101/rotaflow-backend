@@ -1,8 +1,8 @@
 import express from "express";
 
-import * as roleController from "../controllers/roleController";
-import { validate } from "../middleware/validate";
-import { createRoleSchema, roleParamsSchema, updateRoleSchema } from "../validation/schemas";
+import * as roleController from "../controllers/roleController.js";
+import { validate } from "../middleware/validate.js";
+import { createRoleSchema, roleParamsSchema, updateRoleSchema } from "../validation/schemas.js";
 
 const router = express.Router({ mergeParams: true });
 

@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 
-import * as authService from "../services/authService";
-import type { ChangePasswordBody, LoginBody, RegisterBody } from "../validation/schemas";
+import * as authService from "../services/authService.js";
+import type { ChangePasswordBody, LoginBody, RegisterBody } from "../validation/schemas.js";
 
 export const register = async (req: Request, res: Response) => {
   const result = await authService.register(req.body as RegisterBody);

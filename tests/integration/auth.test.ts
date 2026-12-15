@@ -1,9 +1,9 @@
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
-import { createApp } from "../../src/app";
-import { prisma } from "../../src/config/prisma";
-import { bearer, registerOrg } from "../helpers";
+import { createApp } from "../../src/app.js";
+import { prisma } from "../../src/config/prisma.js";
+import { bearer, registerOrg } from "../helpers.js";
 
 /**
  * Integration suite: auth, RBAC and organization scoping against a real
