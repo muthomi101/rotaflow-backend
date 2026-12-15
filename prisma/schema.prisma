@@ -12,70 +12,90 @@ enum ScheduleStatus {
   rest
 }
 
-model Employer {
-  id               String     @id @default(uuid()) @db.Uuid
-  name             String
-  nationalId       String     @unique
-  phoneNumber      String
-  email            String?
-  organizationName String
-  departmentName   String
-  password         String
-  employees        Employee[]
-  roles            Role[]
-  schedules        Schedule[]
-  createdAt        DateTime   @default(now())
-  updatedAt        DateTime   @updatedAt
+enum UserRole {
+  ADMIN
+  MANAGER
+}
 
-  @@map("employers")
+model Organization {
+  id             String     @id @default(uuid()) @db.Uuid
+  name           String
+  nationalId     String     @unique
+  phoneNumber    String
+  email          String?
+  departmentName String
+  users          User[]
+  employees      Employee[]
+  roles          Role[]
+  schedules      Schedule[]
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  @@map("organizations")
+}
+
+model User {
+  id             String       @id @default(uuid()) @db.Uuid
+  name           String
+  email          String       @unique
+  passwordHash   String
+  role           UserRole     @default(MANAGER)
+  isActive       Boolean      @default(true)
+  tokenVersion   Int          @default(0)
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@map("users")
 }
 
 model Employee {
-  id          String   @id @default(uuid()) @db.Uuid
-  name        String
-  nationalId  String
-  phoneNumber String?
-  email       String?
-  roleId      String?  @db.Uuid
-  role        Role?    @relation(fields: [roleId], references: [id], onDelete: SetNull)
-  employerId  String   @db.Uuid
-  employer    Employer @relation(fields: [employerId], references: [id], onDelete: Cascade)
-  schedules   Schedule[]
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id             String       @id @default(uuid()) @db.Uuid
+  name           String
+  nationalId     String
+  phoneNumber    String?
+  email          String?
+  roleId         String?      @db.Uuid
+  role           Role?        @relation(fields: [roleId], references: [id], onDelete: SetNull)
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  schedules      Schedule[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
-  @@unique([employerId, nationalId])
+  @@unique([organizationId, nationalId])
   @@map("employees")
 }
 
 model Role {
-  id          String     @id @default(uuid()) @db.Uuid
-  name        String
-  description String?
-  employerId  String     @db.Uuid
-  employer    Employer   @relation(fields: [employerId], references: [id], onDelete: Cascade)
-  employees   Employee[]
-  schedules   Schedule[]
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  id             String       @id @default(uuid()) @db.Uuid
+  name           String
+  description    String?
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employees      Employee[]
+  schedules      Schedule[]
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
-  @@unique([employerId, name])
+  @@unique([organizationId, name])
   @@map("roles")
 }
 
 model Schedule {
-  id         String         @id @default(uuid()) @db.Uuid
-  employerId String         @db.Uuid
-  employer   Employer       @relation(fields: [employerId], references: [id], onDelete: Cascade)
-  employeeId String         @db.Uuid
-  employee   Employee       @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  week       Int
-  status     ScheduleStatus
-  roleId     String?        @db.Uuid
-  role       Role?          @relation(fields: [roleId], references: [id], onDelete: SetNull)
-  createdAt  DateTime       @default(now())
-  updatedAt  DateTime       @updatedAt
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @db.Uuid
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employeeId     String       @db.Uuid
+  employee       Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  week           Int
+  status         ScheduleStatus
+  roleId         String?      @db.Uuid
+  role           Role?        @relation(fields: [roleId], references: [id], onDelete: SetNull)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
-  @@unique([employerId, employeeId, week])
+  @@unique([organizationId, employeeId, week])
   @@map("schedules")
 }
