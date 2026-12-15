@@ -12,17 +12,17 @@ The scheduler assigns each employee to work or rest across weeks 1–4. The API 
 - Employer-specific workforce role CRUD operations
 - Four-week work/rest schedule generation
 - Employee and role information included in generated schedule responses
-- Swagger/OpenAPI documentation
+- OpenAPI documentation rendered with Scalar
 - Docker and Docker Compose support
 
 ## Tech stack
 
-- Node.js 20
+- Node.js 22
 - Express 5
 - PostgreSQL
 - Sequelize 6
 - bcrypt and JSON Web Tokens
-- Swagger UI and swagger-jsdoc
+- Scalar API reference (`@scalar/express-api-reference`)
 - Docker and Docker Compose
 
 ## Project structure
@@ -34,9 +34,9 @@ src/
   controllers/       HTTP request and database operations
   models/            Sequelize Employer, Employee, Role, and Schedule models
   routes/            Employer, employee, role, and schedule routes
-  swagger/           Swagger/OpenAPI setup and schemas
+  openapi/           OpenAPI spec and Scalar setup
 migrations/          Database migration files
-Dockerfile           Node 20 container image
+Dockerfile           Node 22 container image
 docker-compose.yaml  Docker Compose development service
 package.json         npm scripts and dependencies
 setup.sh             Initial project scaffolding script
@@ -53,11 +53,13 @@ All application routes are mounted below `/api`.
 | Roles | `POST`, `GET`, `PUT`, and `DELETE` under `/api/employers/:employerId/roles` |
 | Schedules | `POST /api/employers/:employerId/schedule` |
 
-Swagger documentation is available at:
+Scalar API documentation is available at:
 
 ```text
-http://localhost:5000/api-docs
+http://localhost:5000/api-reference
 ```
+
+The raw OpenAPI document is served at `http://localhost:5000/openapi.json` (the former `/api-docs` URL redirects to the API reference).
 
 ## Environment variables
 
@@ -79,7 +81,7 @@ The database configuration currently enables SSL with `rejectUnauthorized: false
 
 ### Node.js
 
-Node.js 20 is the version used by the Docker image.
+Node.js 22 is the version used by the Docker image.
 
 ```bash
 git clone https://github.com/muthomi101/rotaflow-backend.git

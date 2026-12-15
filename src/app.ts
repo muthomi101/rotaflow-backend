@@ -6,7 +6,7 @@ import { env, type AppConfig } from "./config/env";
 import { prisma } from "./config/prisma";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 import routes from "./routes";
-import { setupSwagger } from "./swagger/swagger";
+import { setupDocs } from "./openapi/setupDocs";
 
 const READY_TIMEOUT_MS = 2_000;
 
@@ -85,7 +85,7 @@ export function createApp(config: AppConfig = env): Express {
 
   app.use("/api", routes);
 
-  setupSwagger(app);
+  setupDocs(app);
 
   app.get("/", (_req, res) => {
     res.send("Rotaflow backend is running.");
