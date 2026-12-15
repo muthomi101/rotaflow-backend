@@ -63,6 +63,34 @@ async function createPeriod(
   return res.body.period as { id: string; status: string };
 }
 
+async function setupStaffedOrg(app: ReturnType<typeof createApp>) {
+  const org = await registerOrg(app);
+  const managerRole = await createRole(app, org, "Manager", 1);
+  const workerRole = await createRole(app, org, "Worker", 1);
+  const managerOne = await createEmployee(app, org, "Mary Manager", "55550001", managerRole.id);
+  await createEmployee(app, org, "Mike Manager", "55550002", managerRole.id);
+  const workerOne = await createEmployee(app, org, "Wendy Worker", "55550003", workerRole.id);
+  await createEmployee(app, org, "Walter Worker", "55550004", workerRole.id);
+  return { org, managerRole, workerRole, managerOne, workerOne };
+}
+
+function periodUrl(org: RegisteredOrg, periodId: string, suffix = ""): string {
+  return `/api/organizations/${org.organizationId}/schedule-periods/${periodId}${suffix}`;
+}
+
+async function generatePeriod(
+  app: ReturnType<typeof createApp>,
+  org: RegisteredOrg,
+  periodId: string,
+) {
+  const res = await request(app)
+    .post(periodUrl(org, periodId, "/generate"))
+    .set(bearer(org.token))
+    .send({});
+  expect(res.status).toBe(201);
+  return res;
+}
+
 describe.skipIf(!hasTestDb)("scheduling periods + generation", () => {
   const app = createApp();
 
@@ -318,5 +346,190 @@ describe.skipIf(!hasTestDb)("scheduling periods + generation", () => {
       .set(bearer(orgA.token))
       .send({ maxConsecutiveWorkDays: 0 });
     expect(badOptions.status).toBe(400);
+  });
+
+  it("refuses to publish a period with no generated assignments", async () => {
+    const { org } = await setupStaffedOrg(app);
+    const period = await createPeriod(app, org, "2027-03-01", "2027-03-07");
+
+    const published = await request(app)
+      .post(periodUrl(org, period.id, "/publish"))
+      .set(bearer(org.token))
+      .send({});
+    expect(published.status).toBe(409);
+
+    const fetched = await request(app).get(periodUrl(org, period.id)).set(bearer(org.token));
+    expect(fetched.status).toBe(200);
+    expect(fetched.body.status).toBe("DRAFT");
+  });
+
+  it("refuses to publish when the period dates were extended after generation", async () => {
+    const { org } = await setupStaffedOrg(app);
+    const period = await createPeriod(app, org, "2027-03-01", "2027-03-07");
+    await generatePeriod(app, org, period.id);
+
+    const extended = await request(app)
+      .patch(periodUrl(org, period.id))
+      .set(bearer(org.token))
+      .send({ endDate: "2027-03-14" });
+    expect(extended.status).toBe(200);
+
+    const published = await request(app)
+      .post(periodUrl(org, period.id, "/publish"))
+      .set(bearer(org.token))
+      .send({});
+    expect(published.status).toBe(409);
+  });
+
+  it("serializes generation behind an in-flight publish instead of overwriting it", async () => {
+    const { org } = await setupStaffedOrg(app);
+    const period = await createPeriod(app, org, "2027-03-01", "2027-03-07");
+    await generatePeriod(app, org, period.id);
+
+    // Simulate an in-flight publish: UPDATE the row to PUBLISHED and hold
+    // the row lock uncommitted. A regeneration started now must wait for
+    // the publish to commit and then lose with 409 — not write new
+    // assignments into the just-published period.
+    let releaseLock: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+    let signalLocked: () => void = () => undefined;
+    const locked = new Promise<void>((resolve) => {
+      signalLocked = resolve;
+    });
+    const holder = prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`UPDATE "schedule_periods" SET "status" = 'PUBLISHED' WHERE "id" = ${period.id}::uuid`;
+      signalLocked();
+      await gate;
+    });
+    await locked;
+
+    const generatePromise = request(app)
+      .post(periodUrl(org, period.id, "/generate"))
+      .set(bearer(org.token))
+      .send({});
+    let settled = false;
+    void generatePromise.then(
+      () => {
+        settled = true;
+      },
+      () => {
+        settled = true;
+      },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(settled).toBe(false);
+
+    releaseLock();
+    const generated = await generatePromise;
+    expect(generated.status).toBe(409);
+    await holder;
+
+    const assignmentsRes = await request(app)
+      .get(periodUrl(org, period.id, "/assignments?limit=200"))
+      .set(bearer(org.token));
+    expect(assignmentsRes.body.total).toBe(28);
+  });
+
+  it("rejects overlapping periods for the same organization but allows adjacent ones", async () => {
+    const org = await registerOrg(app);
+    const periodsUrl = `/api/organizations/${org.organizationId}/schedule-periods`;
+    await createPeriod(app, org, "2027-01-01", "2027-01-07");
+
+    const overlapping = await request(app)
+      .post(periodsUrl)
+      .set(bearer(org.token))
+      .send({ name: "Overlap", startDate: "2027-01-07", endDate: "2027-01-14" });
+    expect(overlapping.status).toBe(409);
+
+    const enclosing = await request(app)
+      .post(periodsUrl)
+      .set(bearer(org.token))
+      .send({ name: "Enclosing", startDate: "2026-12-31", endDate: "2027-01-01" });
+    expect(enclosing.status).toBe(409);
+
+    const adjacentRes = await request(app)
+      .post(periodsUrl)
+      .set(bearer(org.token))
+      .send({ name: "Adjacent", startDate: "2027-01-08", endDate: "2027-01-14" });
+    expect(adjacentRes.status).toBe(201);
+    const adjacentId = adjacentRes.body.period.id as string;
+
+    const movedIntoOverlap = await request(app)
+      .patch(periodUrl(org, adjacentId))
+      .set(bearer(org.token))
+      .send({ startDate: "2027-01-07" });
+    expect(movedIntoOverlap.status).toBe(409);
+
+    const extendedAway = await request(app)
+      .patch(periodUrl(org, adjacentId))
+      .set(bearer(org.token))
+      .send({ endDate: "2027-01-21" });
+    expect(extendedAway.status).toBe(200);
+  });
+
+  it("protects published history from employee/role deletion and keeps the snapshot role", async () => {
+    const { org, managerRole, workerRole, workerOne } = await setupStaffedOrg(app);
+    const period = await createPeriod(app, org, "2027-01-01", "2027-01-07");
+    await generatePeriod(app, org, period.id);
+
+    const published = await request(app)
+      .post(periodUrl(org, period.id, "/publish"))
+      .set(bearer(org.token))
+      .send({});
+    expect(published.status).toBe(200);
+
+    const deleteEmployee = await request(app)
+      .delete(`/api/organizations/${org.organizationId}/employees/${workerOne.id}`)
+      .set(bearer(org.token));
+    expect(deleteEmployee.status).toBe(409);
+
+    const deleteRole = await request(app)
+      .delete(`/api/organizations/${org.organizationId}/roles/${workerRole.id}`)
+      .set(bearer(org.token));
+    expect(deleteRole.status).toBe(409);
+
+    const renameRole = await request(app)
+      .put(`/api/organizations/${org.organizationId}/roles/${workerRole.id}`)
+      .set(bearer(org.token))
+      .send({ name: "Crew" });
+    expect(renameRole.status).toBe(409);
+
+    // Reassigning the employee afterwards must not rewrite history: the
+    // published assignments still carry the role from generation time.
+    const reassigned = await request(app)
+      .put(`/api/organizations/${org.organizationId}/employees/${workerOne.id}`)
+      .set(bearer(org.token))
+      .send({ roleId: managerRole.id });
+    expect(reassigned.status).toBe(200);
+
+    const assignmentsRes = await request(app)
+      .get(periodUrl(org, period.id, "/assignments?limit=200"))
+      .set(bearer(org.token));
+    expect(assignmentsRes.status).toBe(200);
+    const workerRows = (assignmentsRes.body.data as AssignmentRow[]).filter(
+      (row) => row.employeeId === workerOne.id,
+    );
+    expect(workerRows).toHaveLength(7);
+    for (const row of workerRows) {
+      expect(row.employeeRole).toBe("Worker");
+    }
+  });
+
+  it("allows deleting an employee whose assignments are only in DRAFT periods", async () => {
+    const { org, workerOne } = await setupStaffedOrg(app);
+    const period = await createPeriod(app, org, "2027-01-01", "2027-01-07");
+    await generatePeriod(app, org, period.id);
+
+    const deleted = await request(app)
+      .delete(`/api/organizations/${org.organizationId}/employees/${workerOne.id}`)
+      .set(bearer(org.token));
+    expect(deleted.status).toBe(200);
+
+    const assignmentsRes = await request(app)
+      .get(periodUrl(org, period.id, "/assignments?limit=200"))
+      .set(bearer(org.token));
+    expect(assignmentsRes.body.total).toBe(21);
   });
 });

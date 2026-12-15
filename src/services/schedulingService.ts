@@ -1,3 +1,5 @@
+import type { Prisma } from "@prisma/client";
+
 import { prisma } from "../config/prisma";
 import { HttpError } from "../middleware/errorHandler";
 import type { GeneratePeriodBody } from "../validation/schemas";
@@ -26,6 +28,43 @@ export interface GenerateResult {
   assignmentsCreated: number;
   days: number;
   employees: number;
+}
+
+export interface LockedPeriod {
+  status: "DRAFT" | "PUBLISHED";
+  startDate: Date;
+  endDate: Date;
+}
+
+/**
+ * Lock a period row (SELECT … FOR UPDATE) inside the caller's transaction
+ * and return its current state, or null when it does not exist in the org.
+ * Publish, generate, update and delete all take this lock so their
+ * status checks and writes are serialized instead of racing each other.
+ */
+export async function lockPeriodRow(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  periodId: string,
+): Promise<LockedPeriod | null> {
+  const rows = await tx.$queryRaw<LockedPeriod[]>`
+    SELECT "status", "startDate", "endDate" FROM "schedule_periods"
+    WHERE "id" = ${periodId}::uuid AND "organizationId" = ${organizationId}::uuid FOR UPDATE`;
+  return rows[0] ?? null;
+}
+
+/**
+ * Per-organization advisory lock, held to transaction end. Serializes the
+ * overlap check + period write in create/update so two concurrent calls
+ * cannot both pass the check and create overlapping periods.
+ */
+export async function lockOrganizationAdvisory(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+): Promise<void> {
+  // $executeRaw, not $queryRaw: the function returns void, which Prisma
+  // cannot deserialize as a result column.
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${organizationId})::bigint)`;
 }
 
 /**
@@ -175,9 +214,23 @@ export async function generateForPeriod(
     );
   }
 
-  await prisma.$transaction([
-    prisma.schedule.deleteMany({ where: { periodId } }),
-    prisma.schedule.createMany({
+  // Write phase under the period row lock: re-check status and dates so a
+  // publish (or date edit) that committed while the engine was computing
+  // wins, and this generation loses with 409 instead of overwriting it.
+  await prisma.$transaction(async (tx) => {
+    const locked = await lockPeriodRow(tx, organizationId, periodId);
+    if (!locked) throw new HttpError(404, "Schedule period not found");
+    if (locked.status === "PUBLISHED") {
+      throw new HttpError(409, "Period is published and cannot be regenerated");
+    }
+    if (
+      locked.startDate.getTime() !== period.startDate.getTime() ||
+      locked.endDate.getTime() !== period.endDate.getTime()
+    ) {
+      throw new HttpError(409, "Period changed during generation; please retry");
+    }
+    await tx.schedule.deleteMany({ where: { periodId } });
+    await tx.schedule.createMany({
       data: result.assignments.map((assignment) => ({
         organizationId,
         periodId,
@@ -186,8 +239,8 @@ export async function generateForPeriod(
         status: assignment.status,
         roleId: assignment.roleId,
       })),
-    }),
-  ]);
+    });
+  });
 
   return {
     periodId,
