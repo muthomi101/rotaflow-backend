@@ -1,10 +1,10 @@
 import express from "express";
 import { rateLimit } from "express-rate-limit";
 
-import * as authController from "../controllers/authController";
-import { requireAuth } from "../middleware/auth";
-import { validate } from "../middleware/validate";
-import { changePasswordSchema, loginSchema, registerSchema } from "../validation/schemas";
+import * as authController from "../controllers/authController.js";
+import { requireAuth } from "../middleware/auth.js";
+import { validate } from "../middleware/validate.js";
+import { changePasswordSchema, loginSchema, registerSchema } from "../validation/schemas.js";
 
 const router = express.Router();
 

@@ -1,15 +1,15 @@
 import express from "express";
 
-import * as availabilityController from "../controllers/availabilityController";
-import * as employeeController from "../controllers/employeeController";
-import { validate } from "../middleware/validate";
+import * as availabilityController from "../controllers/availabilityController.js";
+import * as employeeController from "../controllers/employeeController.js";
+import { validate } from "../middleware/validate.js";
 import {
   availabilityItemParamsSchema,
   createAvailabilitySchema,
   createEmployeeSchema,
   employeeParamsSchema,
   updateEmployeeSchema,
-} from "../validation/schemas";
+} from "../validation/schemas.js";
 
 const router = express.Router({ mergeParams: true });
 

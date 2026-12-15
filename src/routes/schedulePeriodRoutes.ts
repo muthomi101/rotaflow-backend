@@ -1,13 +1,13 @@
 import express from "express";
 
-import * as periodController from "../controllers/schedulePeriodController";
-import { validate } from "../middleware/validate";
+import * as periodController from "../controllers/schedulePeriodController.js";
+import { validate } from "../middleware/validate.js";
 import {
   createPeriodSchema,
   generatePeriodSchema,
   periodParamsSchema,
   updatePeriodSchema,
-} from "../validation/schemas";
+} from "../validation/schemas.js";
 
 const router = express.Router({ mergeParams: true });
 

@@ -1,10 +1,10 @@
-import type { UserRole } from "@prisma/client";
+import type { UserRole } from "../generated/prisma/client.js";
 import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
 
-import { env } from "../config/env";
-import { prisma } from "../config/prisma";
-import { HttpError } from "./errorHandler";
+import { env } from "../config/env.js";
+import { prisma } from "../config/prisma.js";
+import { HttpError } from "./errorHandler.js";
 
 export interface AuthenticatedUser {
   id: string;

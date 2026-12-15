@@ -1,7 +1,12 @@
 import swaggerJsdoc from "swagger-jsdoc";
 import swaggerUi from "swagger-ui-express";
 import path from "path";
+import { fileURLToPath } from "url";
 import type { Express } from "express";
+
+// ESM has no __dirname; derive it from the module URL. Works in both tsx
+// dev (src/swagger) and the compiled dist/swagger output.
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const options: swaggerJsdoc.Options = {
   definition: {

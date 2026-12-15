@@ -1,9 +1,9 @@
 import type { Request, Response } from "express";
 
-import { prisma } from "../config/prisma";
-import { HttpError } from "../middleware/errorHandler";
-import { paramValue } from "../utils/params";
-import type { UpdateOrganizationBody } from "../validation/schemas";
+import { prisma } from "../config/prisma.js";
+import { HttpError } from "../middleware/errorHandler.js";
+import { paramValue } from "../utils/params.js";
+import type { UpdateOrganizationBody } from "../validation/schemas.js";
 
 export const getOrganization = async (req: Request, res: Response) => {
   const organization = await prisma.organization.findUnique({

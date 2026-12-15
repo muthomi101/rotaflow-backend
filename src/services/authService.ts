@@ -1,9 +1,9 @@
 import bcrypt from "bcryptjs";
 
-import { prisma } from "../config/prisma";
-import { signToken, type AuthenticatedUser } from "../middleware/auth";
-import { HttpError } from "../middleware/errorHandler";
-import type { ChangePasswordBody, LoginBody, RegisterBody } from "../validation/schemas";
+import { prisma } from "../config/prisma.js";
+import { signToken, type AuthenticatedUser } from "../middleware/auth.js";
+import { HttpError } from "../middleware/errorHandler.js";
+import type { ChangePasswordBody, LoginBody, RegisterBody } from "../validation/schemas.js";
 
 export const publicUserSelect = {
   id: true,

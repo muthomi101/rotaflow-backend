@@ -4,7 +4,7 @@ import {
   buildSchedule,
   type EngineEmployee,
   type EngineResult,
-} from "../../src/services/schedulingEngine";
+} from "../../src/services/schedulingEngine.js";
 
 let seq = 0;
 
