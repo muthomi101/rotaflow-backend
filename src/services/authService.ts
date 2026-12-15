@@ -18,6 +18,11 @@ export const publicUserSelect = {
 
 const BCRYPT_ROUNDS = 10;
 
+// Hash of a throwaway dummy password (not a credential). Login compares
+// against it for unknown/inactive accounts so response timing does not
+// reveal whether an email is registered.
+const DUMMY_PASSWORD_HASH = "$2b$10$/QWYUoULx6Q4yQjXaG9SLedRQZvnbS2W.eFs0HhyPyYnwEqPzMi92";
+
 function toAuthenticatedUser(user: {
   id: string;
   email: string;
@@ -76,6 +81,9 @@ export async function login(input: LoginBody) {
   });
 
   if (!user || !user.isActive) {
+    // Burn a bcrypt compare anyway: missing/inactive accounts must not be
+    // distinguishable from a wrong password by response timing.
+    await bcrypt.compare(input.password, DUMMY_PASSWORD_HASH);
     throw new HttpError(401, "Invalid credentials");
   }
   const matches = await bcrypt.compare(input.password, user.passwordHash);

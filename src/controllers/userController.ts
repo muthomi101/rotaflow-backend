@@ -4,6 +4,7 @@ import type { Request, Response } from "express";
 import { prisma } from "../config/prisma.js";
 import { HttpError } from "../middleware/errorHandler.js";
 import { publicUserSelect } from "../services/authService.js";
+import { lockOrganizationAdvisory } from "../utils/advisoryLock.js";
 import { paramValue } from "../utils/params.js";
 import { paginated, parsePagination } from "../utils/pagination.js";
 import type { CreateUserBody, UpdateUserBody } from "../validation/schemas.js";
@@ -44,22 +45,41 @@ export const updateUser = async (req: Request, res: Response) => {
   const organizationId = paramValue(req.params.organizationId);
   const userId = paramValue(req.params.userId);
 
-  const existing = await prisma.user.findFirst({
-    where: { id: userId, organizationId },
-  });
-  if (!existing) throw new HttpError(404, "User not found");
+  const user = await prisma.$transaction(async (tx) => {
+    // Serialize per organization so two concurrent demotions cannot both
+    // pass the last-admin check below and leave the org with no admin.
+    await lockOrganizationAdvisory(tx, organizationId);
 
-  if (userId === req.user?.id && body.isActive === false) {
-    throw new HttpError(400, "You cannot deactivate your own account");
-  }
+    const existing = await tx.user.findFirst({
+      where: { id: userId, organizationId },
+    });
+    if (!existing) throw new HttpError(404, "User not found");
 
-  const user = await prisma.user.update({
-    where: { id: userId },
-    data: {
-      ...(body.role !== undefined ? { role: body.role } : {}),
-      ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
-    },
-    select: publicUserSelect,
+    if (userId === req.user?.id && body.isActive === false) {
+      throw new HttpError(400, "You cannot deactivate your own account");
+    }
+
+    const losesAdminStanding =
+      existing.role === "ADMIN" &&
+      existing.isActive &&
+      ((body.role !== undefined && body.role !== "ADMIN") || body.isActive === false);
+    if (losesAdminStanding) {
+      const otherAdmins = await tx.user.count({
+        where: { organizationId, role: "ADMIN", isActive: true, id: { not: userId } },
+      });
+      if (otherAdmins === 0) {
+        throw new HttpError(409, "Cannot demote or deactivate the last active admin");
+      }
+    }
+
+    return tx.user.update({
+      where: { id: userId },
+      data: {
+        ...(body.role !== undefined ? { role: body.role } : {}),
+        ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
+      },
+      select: publicUserSelect,
+    });
   });
   res.json({ message: "User updated", user });
 };

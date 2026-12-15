@@ -4,6 +4,8 @@ import path from "path";
 import { fileURLToPath } from "url";
 import type { Express } from "express";
 
+import type { AppConfig } from "../config/env.js";
+
 // ESM has no __dirname; derive it from the module URL. Works in both tsx
 // dev (src/swagger) and the compiled dist/swagger output.
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -37,6 +39,9 @@ const options: swaggerJsdoc.Options = {
 
 const specs = swaggerJsdoc(options);
 
-export function setupSwagger(app: Express): void {
+export function setupSwagger(app: Express, config: AppConfig): void {
+  // API docs are a development aid: never expose the full API surface
+  // (and an unauthenticated UI) in production.
+  if (config.NODE_ENV === "production") return;
   app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(specs));
 }

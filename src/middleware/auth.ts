@@ -40,7 +40,7 @@ export function signToken(user: AuthenticatedUser): string {
     organizationId: user.organizationId,
     tokenVersion: user.tokenVersion,
   };
-  return jwt.sign(payload, env.JWT_SECRET, { expiresIn: "8h" });
+  return jwt.sign(payload, env.JWT_SECRET, { algorithm: "HS256", expiresIn: "8h" });
 }
 
 /**
@@ -58,7 +58,7 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
 
     let payload: TokenPayload;
     try {
-      payload = jwt.verify(token, env.JWT_SECRET) as TokenPayload;
+      payload = jwt.verify(token, env.JWT_SECRET, { algorithms: ["HS256"] }) as TokenPayload;
     } catch {
       throw new HttpError(401, "Invalid or expired token");
     }
