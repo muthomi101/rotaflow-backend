@@ -19,7 +19,7 @@ const idParams = validate({ params: employeeParamsSchema });
  * @swagger
  * tags:
  *   name: Employees
- *   description: Employees of your organization (token-scoped)
+ *   description: Employees of your organization (token-scoped). List endpoints accept ?page=&limit= (default page 1, limit 25, max limit 200) and return {data,total,page,limit}.
  */
 
 /**
@@ -52,7 +52,7 @@ const idParams = validate({ params: employeeParamsSchema });
  *     security: [{ bearerAuth: [] }]
  *     parameters: [{ in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }]
  *     responses:
- *       200: { description: Employees with their roles }
+ *       200: { description: Paginated employees ({data,total,page,limit}) with their roles }
  */
 router.post("/", validate({ body: createEmployeeSchema }), employeeController.createEmployee);
 router.get("/", employeeController.getEmployees);
@@ -144,7 +144,7 @@ router.delete("/:id", idParams, employeeController.deleteEmployee);
  *       - { in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }
  *       - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
  *     responses:
- *       200: { description: Availability ranges ordered by startDate }
+ *       200: { description: Paginated availability ranges ordered by startDate }
  */
 router.post(
   "/:id/availabilities",

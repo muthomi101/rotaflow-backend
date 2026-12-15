@@ -6,6 +6,7 @@ import { HttpError } from "../middleware/errorHandler";
 import * as schedulingService from "../services/schedulingService";
 import { formatDate } from "../services/schedulingService";
 import { paramValue } from "../utils/params";
+import { paginated, parsePagination } from "../utils/pagination";
 import type { CreatePeriodBody, GeneratePeriodBody, UpdatePeriodBody } from "../validation/schemas";
 
 const MAX_PERIOD_DAYS = 366;
@@ -59,12 +60,19 @@ export const createPeriod = async (req: Request, res: Response) => {
 };
 
 export const listPeriods = async (req: Request, res: Response) => {
-  const periods = await prisma.schedulePeriod.findMany({
-    where: { organizationId: paramValue(req.params.organizationId) },
-    select: periodSelect,
-    orderBy: { startDate: "asc" },
-  });
-  res.json(periods);
+  const organizationId = paramValue(req.params.organizationId);
+  const pagination = parsePagination(req.query);
+  const [periods, total] = await prisma.$transaction([
+    prisma.schedulePeriod.findMany({
+      where: { organizationId },
+      select: periodSelect,
+      orderBy: [{ startDate: "asc" }, { id: "asc" }],
+      skip: pagination.skip,
+      take: pagination.limit,
+    }),
+    prisma.schedulePeriod.count({ where: { organizationId } }),
+  ]);
+  res.json(paginated(periods, total, pagination));
 };
 
 export const getPeriod = async (req: Request, res: Response) => {
@@ -164,46 +172,57 @@ export const listAssignments = async (req: Request, res: Response) => {
     paramValue(req.params.periodId),
   );
 
+  const pagination = parsePagination(req.query);
   const from = parseQueryDate(req.query.from, "from") ?? period.startDate;
   const to = parseQueryDate(req.query.to, "to") ?? period.endDate;
   const rangeStart = from > period.startDate ? from : period.startDate;
   const rangeEnd = to < period.endDate ? to : period.endDate;
   if (rangeStart.getTime() > rangeEnd.getTime()) {
-    res.json([]);
+    res.json(paginated([], 0, pagination));
     return;
   }
 
-  const rows = await prisma.schedule.findMany({
-    where: {
-      periodId: period.id,
-      date: { gte: rangeStart, lte: rangeEnd },
-    },
-    select: {
-      id: true,
-      employeeId: true,
-      roleId: true,
-      date: true,
-      status: true,
-      employee: {
-        select: {
-          name: true,
-          role: { select: { name: true } },
+  const where = {
+    periodId: period.id,
+    date: { gte: rangeStart, lte: rangeEnd },
+  };
+  const [rows, total] = await prisma.$transaction([
+    prisma.schedule.findMany({
+      where,
+      select: {
+        id: true,
+        employeeId: true,
+        roleId: true,
+        date: true,
+        status: true,
+        employee: {
+          select: {
+            name: true,
+            role: { select: { name: true } },
+          },
         },
       },
-    },
-    orderBy: [{ date: "asc" }, { employeeId: "asc" }],
-  });
+      orderBy: [{ date: "asc" }, { employeeId: "asc" }],
+      skip: pagination.skip,
+      take: pagination.limit,
+    }),
+    prisma.schedule.count({ where }),
+  ]);
 
   res.json(
-    rows.map((row) => ({
-      id: row.id,
-      periodId: period.id,
-      employeeId: row.employeeId,
-      employeeName: row.employee?.name ?? "N/A",
-      employeeRole: row.employee?.role?.name ?? null,
-      roleId: row.roleId,
-      date: formatDate(row.date),
-      status: row.status,
-    })),
+    paginated(
+      rows.map((row) => ({
+        id: row.id,
+        periodId: period.id,
+        employeeId: row.employeeId,
+        employeeName: row.employee?.name ?? "N/A",
+        employeeRole: row.employee?.role?.name ?? null,
+        roleId: row.roleId,
+        date: formatDate(row.date),
+        status: row.status,
+      })),
+      total,
+      pagination,
+    ),
   );
 };

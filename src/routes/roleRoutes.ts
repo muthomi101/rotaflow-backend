@@ -12,7 +12,7 @@ const idParams = validate({ params: roleParamsSchema });
  * @swagger
  * tags:
  *   name: Roles
- *   description: Job roles within your organization (token-scoped)
+ *   description: Job roles within your organization (token-scoped). List endpoints accept ?page=&limit= (default page 1, limit 25, max limit 200) and return {data,total,page,limit}.
  */
 
 /**
@@ -43,7 +43,7 @@ const idParams = validate({ params: roleParamsSchema });
  *     security: [{ bearerAuth: [] }]
  *     parameters: [{ in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }]
  *     responses:
- *       200: { description: Roles }
+ *       200: { description: Paginated roles }
  */
 router.post("/", validate({ body: createRoleSchema }), roleController.createRole);
 router.get("/", roleController.getRoles);

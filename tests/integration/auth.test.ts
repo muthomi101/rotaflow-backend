@@ -120,7 +120,8 @@ describe.skipIf(!hasTestDb)("auth + RBAC", () => {
       .get(`/api/organizations/${org.organizationId}/users`)
       .set(bearer(org.token));
     expect(list.status).toBe(200);
-    expect(list.body).toHaveLength(2);
+    expect(list.body.data).toHaveLength(2);
+    expect(list.body.total).toBe(2);
 
     // Deactivation blocks login and revokes the outstanding token.
     const deactivated = await request(app)
@@ -244,7 +245,8 @@ describe.skipIf(!hasTestDb)("auth + RBAC", () => {
       .get(`/api/organizations/${orgA.organizationId}/schedule-periods/${periodId}/assignments`)
       .set(bearer(managerToken));
     expect(assignments.status).toBe(200);
-    expect(assignments.body).toHaveLength(7);
+    expect(assignments.body.data).toHaveLength(7);
+    expect(assignments.body.total).toBe(7);
 
     const badGenerate = await request(app)
       .post(`/api/organizations/${orgA.organizationId}/schedule-periods/${periodId}/generate`)

@@ -17,7 +17,7 @@ const periodIdParams = validate({ params: periodParamsSchema });
  * @swagger
  * tags:
  *   name: Schedule Periods
- *   description: Dated schedule periods (DRAFT → PUBLISHED), deterministic generation with per-role daily coverage minimums, and employee leave ranges
+ *   description: Dated schedule periods (DRAFT → PUBLISHED), deterministic generation with per-role daily coverage minimums, and employee leave ranges. List endpoints accept ?page=&limit= (default page 1, limit 25, max limit 200) and return {data,total,page,limit}.
  */
 
 /**
@@ -48,7 +48,7 @@ const periodIdParams = validate({ params: periodParamsSchema });
  *     security: [{ bearerAuth: [] }]
  *     parameters: [{ in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }]
  *     responses:
- *       200: { description: Periods ordered by startDate, with assignment counts }
+ *       200: { description: Paginated periods ordered by startDate, with assignment counts }
  */
 router.post("/", validate({ body: createPeriodSchema }), periodController.createPeriod);
 router.get("/", periodController.listPeriods);
@@ -167,7 +167,7 @@ router.post("/:periodId/publish", periodIdParams, periodController.publish);
  *       - { in: query, name: from, schema: { type: string, format: date }, description: Inclusive start filter (YYYY-MM-DD), clipped to the period }
  *       - { in: query, name: to, schema: { type: string, format: date }, description: Inclusive end filter (YYYY-MM-DD), clipped to the period }
  *     responses:
- *       200: { description: Assignments ordered by date }
+ *       200: { description: Paginated assignments ordered by date }
  *       400: { description: Malformed from/to date }
  */
 router.get("/:periodId/assignments", periodIdParams, periodController.listAssignments);
