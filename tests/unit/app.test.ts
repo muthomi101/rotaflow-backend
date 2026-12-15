@@ -53,6 +53,33 @@ describe("app skeleton", () => {
     const res = await request(app).get("/health/live").set("Origin", "http://evil.example");
     expect(res.status).toBe(403);
   });
+
+  it("allows same-origin requests (e.g. Scalar try-it) regardless of CORS_ORIGINS", async () => {
+    const res = await request(app)
+      .get("/health/live")
+      .set("Host", "api.example.test:5000")
+      .set("Origin", "http://api.example.test:5000");
+    expect(res.status).toBe(200);
+    expect(res.headers["access-control-allow-origin"]).toBe("http://api.example.test:5000");
+  });
+
+  it("allows same-origin CORS preflight with Authorization (Scalar try-it)", async () => {
+    const res = await request(app)
+      .options("/api/employers/login")
+      .set("Host", "api.example.test:5000")
+      .set("Origin", "http://api.example.test:5000")
+      .set("Access-Control-Request-Method", "POST")
+      .set("Access-Control-Request-Headers", "authorization,content-type");
+    expect(res.status).toBe(204);
+  });
+
+  it("rejects origins whose port differs from the Host header", async () => {
+    const res = await request(app)
+      .get("/health/live")
+      .set("Host", "api.example.test:5000")
+      .set("Origin", "http://api.example.test:9999");
+    expect(res.status).toBe(403);
+  });
 });
 
 describe("loadEnv", () => {
@@ -69,5 +96,13 @@ describe("loadEnv", () => {
     expect(config.PORT).toBe(5000);
     expect(config.NODE_ENV).toBe("development");
     expect(config.corsOrigins).toEqual(["http://a.test", "http://b.test"]);
+  });
+
+  it("defaults CORS_ORIGINS to an empty allowlist (no origins hardcoded in code)", () => {
+    const config = loadEnv({
+      DATABASE_URL: "postgresql://example/db",
+      JWT_SECRET: "unit-test-secret",
+    });
+    expect(config.corsOrigins).toEqual([]);
   });
 });

@@ -7,7 +7,9 @@ const envSchema = z.object({
   JWT_SECRET: z
     .string()
     .min(8, "JWT_SECRET must be at least 8 characters (use a long random value in production)"),
-  CORS_ORIGINS: z.string().default("http://localhost:5173,https://rotaflow-frontend.vercel.app"),
+  // No hardcoded origins: deployed frontend URLs belong in the environment
+  // (.env / hosting config), never in source. Empty = no cross-origin origins.
+  CORS_ORIGINS: z.string().default(""),
 });
 
 export type AppConfig = z.infer<typeof envSchema> & {

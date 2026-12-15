@@ -96,7 +96,7 @@ Application variables:
 - `PORT` — optional, defaults to `5000`.
 - `DATABASE_URL` — **required.** PostgreSQL connection string used by Prisma.
 - `JWT_SECRET` — **required,** minimum 8 characters. Signs the JWTs issued on register/login. Use a long random value in production (e.g. `openssl rand -hex 32`).
-- `CORS_ORIGINS` — optional, comma-separated allowed browser origins. Defaults to `http://localhost:5173,https://rotaflow-frontend.vercel.app`.
+- `CORS_ORIGINS` — optional, comma-separated allowlist of cross-origin browser origins (e.g. your deployed frontend). Unset or empty allows no cross-origin requests; same-origin requests — including the Scalar docs — are always allowed. Set real origins only in `.env` / your hosting environment, never hardcoded in code.
 
 Docker Compose only (see `docker-compose.yaml`):
 
@@ -221,5 +221,5 @@ package.json         npm scripts and dependencies
 - Registration and login issue JWTs (1-day and 8-hour expiry respectively), but no route currently verifies a token or enforces authentication — see "Documentation" above for how the spec reflects this. Treat every endpoint as public until auth middleware lands.
 - Request bodies are not schema-validated, apart from manual missing-field checks on employer register/login. Omitting a field the database requires on other endpoints surfaces as a `500` from the controller.
 - Schedule generation is random rest-week assignment with a soft cap — there are no availability, skill, coverage, or labour-rule constraints, and `restPerWeek` is best-effort (10 retries, then accepted).
-- CORS allows the origins configured in `CORS_ORIGINS` (by default `http://localhost:5173` and `https://rotaflow-frontend.vercel.app`) and allows credentials.
+- Cross-origin browser access is governed solely by `CORS_ORIGINS` in the environment (empty = no cross-origin origins allowed), with credentials allowed for allowlisted origins. Same-origin requests are always allowed.
 - The server never alters the schema at startup. Apply `prisma/migrations` explicitly with `npm run db:deploy` (or `db:migrate` in development) before first use.
