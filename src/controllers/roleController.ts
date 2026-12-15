@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import type { Request, Response } from "express";
 
 import { prisma } from "../config/prisma";
@@ -57,22 +58,52 @@ export const getRoleById = async (req: Request, res: Response) => {
   res.status(200).json(role);
 };
 
+// Whether any published schedule references this role. Published history
+// must not drift: deleting the role would null the snapshot on its
+// assignments, and renaming / changing its coverage minimum would rewrite
+// what the published schedule meant. Publish locks role rows, and these
+// handlers lock the role row first, so the guard cannot race a publish.
+async function lockRoleOrThrow(tx: Prisma.TransactionClient, organizationId: string, id: string) {
+  const locked = await tx.$queryRaw<Array<{ id: string }>>`
+    SELECT "id" FROM "roles"
+    WHERE "id" = ${id}::uuid AND "organizationId" = ${organizationId}::uuid FOR UPDATE`;
+  if (!locked[0]) throw new HttpError(404, "Role not found");
+  return tx.role.findFirstOrThrow({ where: { id, organizationId } });
+}
+
+async function hasPublishedAssignments(tx: Prisma.TransactionClient, id: string): Promise<boolean> {
+  const published = await tx.schedule.findFirst({
+    where: { roleId: id, period: { is: { status: "PUBLISHED" } } },
+    select: { id: true },
+  });
+  return published !== null;
+}
+
 // Update a role by id
 export const updateRole = async (req: Request, res: Response) => {
   const body = req.body as UpdateRoleBody;
   const organizationId = paramValue(req.params.organizationId);
   const id = paramValue(req.params.id);
 
-  const role = await prisma.role.findFirst({ where: { id, organizationId } });
-  if (!role) throw new HttpError(404, "Role not found");
-
-  const updated = await prisma.role.update({
-    where: { id },
-    data: {
-      name: body.name ?? role.name,
-      description: body.description ?? role.description,
-      minPerDay: body.minPerDay ?? role.minPerDay,
-    },
+  const updated = await prisma.$transaction(async (tx) => {
+    const role = await lockRoleOrThrow(tx, organizationId, id);
+    const changesMeaning =
+      (body.name !== undefined && body.name !== role.name) ||
+      (body.minPerDay !== undefined && body.minPerDay !== role.minPerDay);
+    if (changesMeaning && (await hasPublishedAssignments(tx, id))) {
+      throw new HttpError(
+        409,
+        "Role is used by a published schedule; its name and coverage minimum cannot be changed",
+      );
+    }
+    return tx.role.update({
+      where: { id },
+      data: {
+        name: body.name ?? role.name,
+        description: body.description ?? role.description,
+        minPerDay: body.minPerDay ?? role.minPerDay,
+      },
+    });
   });
 
   res.status(200).json({ message: "Role updated", role: updated });
@@ -83,9 +114,12 @@ export const deleteRole = async (req: Request, res: Response) => {
   const organizationId = paramValue(req.params.organizationId);
   const id = paramValue(req.params.id);
 
-  const role = await prisma.role.findFirst({ where: { id, organizationId } });
-  if (!role) throw new HttpError(404, "Role not found");
-
-  await prisma.role.delete({ where: { id } });
+  await prisma.$transaction(async (tx) => {
+    await lockRoleOrThrow(tx, organizationId, id);
+    if (await hasPublishedAssignments(tx, id)) {
+      throw new HttpError(409, "Role is used by a published schedule and cannot be deleted");
+    }
+    await tx.role.delete({ where: { id } });
+  });
   res.status(200).json({ message: "Role deleted" });
 };

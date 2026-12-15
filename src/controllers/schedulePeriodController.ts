@@ -1,10 +1,10 @@
-import type { SchedulePeriod } from "@prisma/client";
+import type { Prisma, SchedulePeriod } from "@prisma/client";
 import type { Request, Response } from "express";
 
 import { prisma } from "../config/prisma";
 import { HttpError } from "../middleware/errorHandler";
 import * as schedulingService from "../services/schedulingService";
-import { formatDate } from "../services/schedulingService";
+import { addDays, formatDate } from "../services/schedulingService";
 import { paramValue } from "../utils/params";
 import { paginated, parsePagination } from "../utils/pagination";
 import type { CreatePeriodBody, GeneratePeriodBody, UpdatePeriodBody } from "../validation/schemas";
@@ -45,16 +45,44 @@ function assertValidRange(start: Date, end: Date): void {
   }
 }
 
+/**
+ * Periods are a single timeline per organization (generation seeds
+ * fairness/streaks from earlier periods), so ranges must not overlap.
+ * Callers hold the per-org advisory lock, making this check race-free.
+ */
+async function assertNoOverlap(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  startDate: Date,
+  endDate: Date,
+  excludePeriodId?: string,
+): Promise<void> {
+  const clash = await tx.schedulePeriod.findFirst({
+    where: {
+      organizationId,
+      ...(excludePeriodId ? { id: { not: excludePeriodId } } : {}),
+      startDate: { lte: endDate },
+      endDate: { gte: startDate },
+    },
+    select: { id: true },
+  });
+  if (clash) {
+    throw new HttpError(409, "Schedule period overlaps an existing period for this organization");
+  }
+}
+
 export const createPeriod = async (req: Request, res: Response) => {
   const body = req.body as CreatePeriodBody;
-  const period = await prisma.schedulePeriod.create({
-    data: {
-      organizationId: paramValue(req.params.organizationId),
-      name: body.name,
-      startDate: parseDateInput(body.startDate),
-      endDate: parseDateInput(body.endDate),
-    },
-    select: periodSelect,
+  const organizationId = paramValue(req.params.organizationId);
+  const startDate = parseDateInput(body.startDate);
+  const endDate = parseDateInput(body.endDate);
+  const period = await prisma.$transaction(async (tx) => {
+    await schedulingService.lockOrganizationAdvisory(tx, organizationId);
+    await assertNoOverlap(tx, organizationId, startDate, endDate);
+    return tx.schedulePeriod.create({
+      data: { organizationId, name: body.name, startDate, endDate },
+      select: periodSelect,
+    });
   });
   res.status(201).json({ message: "Schedule period created", period });
 };
@@ -90,37 +118,46 @@ export const getPeriod = async (req: Request, res: Response) => {
 export const updatePeriod = async (req: Request, res: Response) => {
   const body = req.body as UpdatePeriodBody;
   const organizationId = paramValue(req.params.organizationId);
-  const existing = await getPeriodOrThrow(organizationId, paramValue(req.params.periodId));
-  if (existing.status === "PUBLISHED") {
-    throw new HttpError(409, "Published periods cannot be modified");
-  }
+  const periodId = paramValue(req.params.periodId);
+  const period = await prisma.$transaction(async (tx) => {
+    const locked = await schedulingService.lockPeriodRow(tx, organizationId, periodId);
+    if (!locked) throw new HttpError(404, "Schedule period not found");
+    if (locked.status === "PUBLISHED") {
+      throw new HttpError(409, "Published periods cannot be modified");
+    }
 
-  const startDate =
-    body.startDate !== undefined ? parseDateInput(body.startDate) : existing.startDate;
-  const endDate = body.endDate !== undefined ? parseDateInput(body.endDate) : existing.endDate;
-  assertValidRange(startDate, endDate);
+    const startDate =
+      body.startDate !== undefined ? parseDateInput(body.startDate) : locked.startDate;
+    const endDate = body.endDate !== undefined ? parseDateInput(body.endDate) : locked.endDate;
+    assertValidRange(startDate, endDate);
 
-  const period = await prisma.schedulePeriod.update({
-    where: { id: existing.id },
-    data: {
-      ...(body.name !== undefined ? { name: body.name } : {}),
-      ...(body.startDate !== undefined ? { startDate } : {}),
-      ...(body.endDate !== undefined ? { endDate } : {}),
-    },
-    select: periodSelect,
+    await schedulingService.lockOrganizationAdvisory(tx, organizationId);
+    await assertNoOverlap(tx, organizationId, startDate, endDate, periodId);
+
+    return tx.schedulePeriod.update({
+      where: { id: periodId },
+      data: {
+        ...(body.name !== undefined ? { name: body.name } : {}),
+        ...(body.startDate !== undefined ? { startDate } : {}),
+        ...(body.endDate !== undefined ? { endDate } : {}),
+      },
+      select: periodSelect,
+    });
   });
   res.json({ message: "Schedule period updated", period });
 };
 
 export const deletePeriod = async (req: Request, res: Response) => {
-  const existing = await getPeriodOrThrow(
-    paramValue(req.params.organizationId),
-    paramValue(req.params.periodId),
-  );
-  if (existing.status === "PUBLISHED") {
-    throw new HttpError(409, "Published periods cannot be deleted");
-  }
-  await prisma.schedulePeriod.delete({ where: { id: existing.id } });
+  const organizationId = paramValue(req.params.organizationId);
+  const periodId = paramValue(req.params.periodId);
+  await prisma.$transaction(async (tx) => {
+    const locked = await schedulingService.lockPeriodRow(tx, organizationId, periodId);
+    if (!locked) throw new HttpError(404, "Schedule period not found");
+    if (locked.status === "PUBLISHED") {
+      throw new HttpError(409, "Published periods cannot be deleted");
+    }
+    await tx.schedulePeriod.delete({ where: { id: periodId } });
+  });
   res.json({ message: "Schedule period deleted" });
 };
 
@@ -134,21 +171,89 @@ export const generate = async (req: Request, res: Response) => {
 };
 
 export const publish = async (req: Request, res: Response) => {
-  const existing = await getPeriodOrThrow(
-    paramValue(req.params.organizationId),
-    paramValue(req.params.periodId),
-  );
-  const period =
-    existing.status === "PUBLISHED"
-      ? await prisma.schedulePeriod.findUniqueOrThrow({
-          where: { id: existing.id },
-          select: periodSelect,
-        })
-      : await prisma.schedulePeriod.update({
-          where: { id: existing.id },
-          data: { status: "PUBLISHED" },
-          select: periodSelect,
-        });
+  const organizationId = paramValue(req.params.organizationId);
+  const periodId = paramValue(req.params.periodId);
+  const period = await prisma.$transaction(async (tx) => {
+    const locked = await schedulingService.lockPeriodRow(tx, organizationId, periodId);
+    if (!locked) throw new HttpError(404, "Schedule period not found");
+    if (locked.status === "PUBLISHED") {
+      return tx.schedulePeriod.findUniqueOrThrow({
+        where: { id: periodId },
+        select: periodSelect,
+      });
+    }
+    // Lock master data so the employee/role deletion guards (which lock
+    // their own row first) serialize against this publish.
+    await tx.$queryRaw`SELECT "id" FROM "employees" WHERE "organizationId" = ${organizationId}::uuid FOR UPDATE`;
+    await tx.$queryRaw`SELECT "id" FROM "roles" WHERE "organizationId" = ${organizationId}::uuid FOR UPDATE`;
+
+    // Publish locks the schedule in as the record of record, so it must
+    // be a complete, in-range generation — never empty, never stale
+    // (dates edited after generation), never below coverage minimums.
+    const total = await tx.schedule.count({ where: { periodId } });
+    if (total === 0) {
+      throw new HttpError(409, "Generate assignments before publishing this period");
+    }
+    const days = Math.round((locked.endDate.getTime() - locked.startDate.getTime()) / DAY_MS) + 1;
+    const bounds = await tx.schedule.aggregate({
+      where: { periodId },
+      _min: { date: true },
+      _max: { date: true },
+    });
+    const dateGroups = await tx.schedule.groupBy({ by: ["date"], where: { periodId } });
+    if (
+      !bounds._min.date ||
+      !bounds._max.date ||
+      bounds._min.date.getTime() < locked.startDate.getTime() ||
+      bounds._max.date.getTime() > locked.endDate.getTime() ||
+      dateGroups.length !== days
+    ) {
+      throw new HttpError(
+        409,
+        "Schedule is stale or incomplete for this period; regenerate before publishing",
+      );
+    }
+
+    const roles = await tx.role.findMany({
+      where: { organizationId },
+      select: { id: true, name: true, minPerDay: true },
+    });
+    const rolesWithMinimum = roles.filter((role) => role.minPerDay > 0);
+    if (rolesWithMinimum.length > 0) {
+      const workGroups = await tx.schedule.groupBy({
+        by: ["date", "roleId"],
+        where: { periodId, status: "work", roleId: { not: null } },
+        _count: { _all: true },
+      });
+      const counts = new Map(
+        workGroups.map((group) => [`${formatDate(group.date)}|${group.roleId}`, group._count._all]),
+      );
+      const unmet: Array<{ date: string; roleId: string; roleName: string; missing: number }> = [];
+      for (const role of rolesWithMinimum) {
+        for (let offset = 0; offset < days; offset++) {
+          const date = formatDate(addDays(locked.startDate, offset));
+          const have = counts.get(`${date}|${role.id}`) ?? 0;
+          if (have < role.minPerDay) {
+            unmet.push({
+              date,
+              roleId: role.id,
+              roleName: role.name,
+              missing: role.minPerDay - have,
+            });
+          }
+        }
+      }
+      if (unmet.length > 0) {
+        throw new HttpError(422, "Cannot meet minimum per-day role coverage", unmet);
+      }
+    }
+
+    return tx.schedulePeriod.update({
+      where: { id: periodId },
+      data: { status: "PUBLISHED" },
+      select: periodSelect,
+    });
+  });
   res.json({ message: "Schedule period published", period });
 };
 
@@ -198,9 +303,11 @@ export const listAssignments = async (req: Request, res: Response) => {
         employee: {
           select: {
             name: true,
-            role: { select: { name: true } },
           },
         },
+        // The role snapshot from generation time, not the employee's
+        // current role — published history must not drift with master data.
+        role: { select: { name: true } },
       },
       orderBy: [{ date: "asc" }, { employeeId: "asc" }],
       skip: pagination.skip,
@@ -216,7 +323,7 @@ export const listAssignments = async (req: Request, res: Response) => {
         periodId: period.id,
         employeeId: row.employeeId,
         employeeName: row.employee?.name ?? "N/A",
-        employeeRole: row.employee?.role?.name ?? null,
+        employeeRole: row.role?.name ?? null,
         roleId: row.roleId,
         date: formatDate(row.date),
         status: row.status,

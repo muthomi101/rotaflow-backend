@@ -104,15 +104,30 @@ export const deleteEmployee = async (req: Request, res: Response) => {
   const organizationId = paramValue(req.params.organizationId);
   const id = paramValue(req.params.id);
 
-  const employee = await prisma.employee.findFirst({
-    where: { id, organizationId },
-  });
-  if (!employee) throw new HttpError(404, "Employee not found");
+  await prisma.$transaction(async (tx) => {
+    // Lock the employee row first: publish locks the org's employee rows,
+    // so this guard serializes against a publish instead of racing it.
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "employees"
+      WHERE "id" = ${id}::uuid AND "organizationId" = ${organizationId}::uuid FOR UPDATE`;
+    if (!locked[0]) throw new HttpError(404, "Employee not found");
 
-  await prisma.$transaction([
-    prisma.schedule.deleteMany({ where: { employeeId: id } }),
-    prisma.employee.delete({ where: { id } }),
-  ]);
+    // Published periods are the record of record: deleting the employee
+    // would silently erase their assignments from published history.
+    const published = await tx.schedule.findFirst({
+      where: { employeeId: id, organizationId, period: { is: { status: "PUBLISHED" } } },
+      select: { id: true },
+    });
+    if (published) {
+      throw new HttpError(
+        409,
+        "Employee has assignments in a published period and cannot be deleted",
+      );
+    }
+
+    await tx.schedule.deleteMany({ where: { employeeId: id } });
+    await tx.employee.delete({ where: { id } });
+  });
 
   res.status(200).json({ message: "Employee deleted" });
 };
