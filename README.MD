@@ -53,13 +53,17 @@ All application routes are mounted below `/api`.
 | Roles | `POST`, `GET`, `PUT`, and `DELETE` under `/api/employers/:employerId/roles` |
 | Schedules | `POST /api/employers/:employerId/schedule` |
 
-Scalar API documentation is available at:
+## Documentation
 
-```text
-http://localhost:5000/api-reference
-```
+API documentation is rendered with [Scalar](https://scalar.com/) from the OpenAPI document the server itself serves — there is no separately hosted or generated copy to drift out of sync.
 
-The raw OpenAPI document is served at `http://localhost:5000/openapi.json` (the former `/api-docs` URL redirects to the API reference).
+- **Interactive reference:** `http://localhost:5000/api-reference` — browsable API reference with a built-in client for trying requests. (Scalar loads its frontend bundle from the jsDelivr CDN, so the browser needs internet access to render it.)
+- **Raw OpenAPI document:** `http://localhost:5000/openapi.json` — use this for client/codegen tooling (OpenAPI 3.1.0).
+- **Legacy URL:** `/api-docs` (the former Swagger UI path) returns a `301` redirect to `/api-reference`.
+
+The spec's source of truth is `src/openapi/spec.ts`, a hand-maintained TypeScript object transcribed from the routes, controllers, and Prisma schema; `src/openapi/setupDocs.ts` mounts it. Update it in the same change whenever endpoints, payloads, or status codes change — `tests/unit/docs.test.ts` guards against drift by asserting the documented paths match the mounted routes and that every `$ref` resolves.
+
+One deliberate omission: the spec declares no authentication scheme. Register and login issue JWTs, but no route currently verifies a token, so documenting a `bearerAuth` requirement would describe behaviour the API does not have.
 
 ## Environment variables
 
