@@ -1,13 +1,48 @@
-version: "3.8"
-
 services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-rotaflow}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-rotaflow}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Disposable test database: `docker compose --profile test up -d test-db`
+  test-db:
+    image: postgres:16-alpine
+    profiles: ["test"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: rotaflow_test
+    ports:
+      - "5433:5432"
+
   backend:
     build: .
     ports:
       - "5000:5000"
     environment:
-      - NODE_ENV=development
+      NODE_ENV: development
+      PORT: 5000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-rotaflow}?schema=public
+      JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
+    depends_on:
+      db:
+        condition: service_healthy
+    # Development-only bind mount (production compose is handled separately).
     volumes:
       - .:/app
       - /app/node_modules
     command: npm run dev
+
+volumes:
+  pgdata:

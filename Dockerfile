@@ -1,21 +1,18 @@
-# Use official Node.js image
-FROM node:20
+FROM node:22-alpine
 
-# Set working directory inside the container
 WORKDIR /app
 
-# Copy package.json and package-lock.json / pipenv files
 COPY package*.json ./
+# Schema must be present before `npm ci`: the postinstall script runs
+# `prisma generate`, which fails without it.
+COPY prisma ./prisma
+RUN npm ci
 
-# Install dependencies
-RUN npm install
+COPY tsconfig*.json ./
+COPY src ./src
+RUN npm run build
 
-# Copy the rest of the app
-COPY . .
-
-# Expose the port your app runs on
+ENV NODE_ENV=production
 EXPOSE 5000
-
-# Start the application
-CMD ["npm", "start"]
-
+USER node
+CMD ["node", "dist/server.js"]

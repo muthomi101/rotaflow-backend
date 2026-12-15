@@ -1,8 +1,6 @@
-const express = require("express");
+import express from "express";
 const router = express.Router();
-const {
-  generateMonthlySchedule,
-} = require("../controllers/scheduleController");
+import { generateMonthlySchedule } from "../controllers/scheduleController";
 
 /**
  * @swagger
@@ -69,4 +67,4 @@ router.post(
   generateMonthlySchedule,
 );
 
-module.exports = router;
+export default router;

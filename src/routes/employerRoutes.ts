@@ -1,6 +1,6 @@
-const express = require("express");
+import express from "express";
 const router = express.Router();
-const employerController = require("../controllers/employerController");
+import * as employerController from "../controllers/employerController";
 
 /**
  * @swagger
@@ -254,4 +254,4 @@ router.put("/:id", employerController.updateEmployer);
  */
 router.delete("/:id", employerController.deleteEmployer);
 
-module.exports = router;
+export default router;

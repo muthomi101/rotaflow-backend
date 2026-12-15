@@ -1,0 +1,28 @@
+import swaggerJsdoc from "swagger-jsdoc";
+import swaggerUi from "swagger-ui-express";
+import path from "path";
+import type { Express } from "express";
+
+const options: swaggerJsdoc.Options = {
+  definition: {
+    openapi: "3.0.0",
+    info: {
+      title: "Rotaflow API",
+      version: "1.0.0",
+    },
+  },
+  // Route files live in src/routes during development (tsx) and in
+  // dist/routes after compilation — scan both extensions.
+  apis: [
+    path.join(__dirname, "../routes/*.ts"),
+    path.join(__dirname, "../routes/*.js"),
+    path.join(__dirname, "schema.ts"),
+    path.join(__dirname, "schema.js"),
+  ],
+};
+
+const specs = swaggerJsdoc(options);
+
+export function setupSwagger(app: Express): void {
+  app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(specs));
+}

@@ -1,7 +1,7 @@
-const express = require("express");
+import express from "express";
 const router = express.Router({ mergeParams: true });
 
-const roleController = require("../controllers/roleController");
+import * as roleController from "../controllers/roleController";
 
 /**
  * @swagger
@@ -147,7 +147,7 @@ router.put("/:id", roleController.updateRole);
  */
 router.delete("/:id", roleController.deleteRole);
 
-module.exports = router;
+export default router;
 
 /**
  * @swagger

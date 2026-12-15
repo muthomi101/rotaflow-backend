@@ -1,10 +1,10 @@
-const express = require("express");
+import express from "express";
 const router = express.Router();
 
-const employerRoutes = require("./employerRoutes");
-const employeeRoutes = require("./employeeRoutes");
-const roleRoutes = require("./roleRoutes");
-const scheduleRoutes = require("./scheduleRoutes");
+import employerRoutes from "./employerRoutes";
+import employeeRoutes from "./employeeRoutes";
+import roleRoutes from "./roleRoutes";
+import scheduleRoutes from "./scheduleRoutes";
 
 // Employers routes
 router.use("/employers", employerRoutes);
@@ -18,4 +18,4 @@ router.use("/employers/:employerId/roles", roleRoutes);
 //schedu routes
 router.use("/employers", scheduleRoutes);
 
-module.exports = router;
+export default router;
