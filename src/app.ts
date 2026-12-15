@@ -53,10 +53,27 @@ const readyHandler: RequestHandler = async (_req, res) => {
  */
 export function createApp(config: AppConfig = env): Express {
   const app = express();
+  app.disable("x-powered-by");
+  if (config.trustProxyHops > 0) {
+    app.set("trust proxy", config.trustProxyHops);
+  }
 
   app.use((_req, res, next) => {
     res.locals.requestId = randomUUID();
     res.setHeader("x-request-id", res.locals.requestId as string);
+    next();
+  });
+
+  // Minimal API security headers (hand-rolled rather than helmet so the
+  // dev Swagger UI's inline assets are not blocked by a default CSP).
+  app.use((_req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("Cross-Origin-Resource-Policy", "same-site");
+    if (config.NODE_ENV === "production") {
+      res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    }
     next();
   });
 
@@ -85,7 +102,7 @@ export function createApp(config: AppConfig = env): Express {
 
   app.use("/api", routes);
 
-  setupSwagger(app);
+  setupSwagger(app, config);
 
   app.get("/", (_req, res) => {
     res.send("Rotaflow backend is running.");

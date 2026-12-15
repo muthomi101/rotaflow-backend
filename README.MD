@@ -1,146 +1,146 @@
 # Rotaflow Backend
 
-A Node.js REST API for employer account management, employee and role management, and four-week workforce schedule generation.
-
-The scheduler assigns each employee to work or rest across weeks 1–4. The API replaces the employer's existing schedule and assigns a random rest week per employee, with `restPerWeek` used to limit how many employees can share a rest week.
+REST API for multi-tenant workforce scheduling: organizations register an
+admin, manage employees, roles and leave, generate deterministic dated
+schedules with per-role coverage minimums, and publish them as the record
+of record.
 
 ## Features
 
-- Employer registration and login with bcrypt password hashing and JWT responses
-- Employer CRUD operations
-- Employee CRUD operations scoped to an employer
-- Employer-specific workforce role CRUD operations
-- Four-week work/rest schedule generation
-- Employee and role information included in generated schedule responses
-- Swagger/OpenAPI documentation
-- Docker and Docker Compose support
+- Organization registration and login (bcrypt-hashed passwords, JWT bearer
+  tokens, `ADMIN` / `MANAGER` roles, DB-backed token revocation)
+- Organization-scoped CRUD for users, employees, workforce roles and
+  employee leave (availabilities)
+- Dated schedule periods (DRAFT → PUBLISHED, max 366 days, non-overlapping
+  per organization) with deterministic generation: per-day role coverage
+  minimums, leave and rest rules, cross-period fairness seeding
+- Publish lock with published-history protection (no edits, deletions or
+  master-data changes that rewrite a published schedule)
+- Offset-paginated list endpoints (`{ data, total, page, limit }`)
+- Health endpoints (`/health/live`, `/health/ready`), Swagger/OpenAPI docs
+  in non-production environments, rate limiting on auth and generation
 
 ## Tech stack
 
-- Node.js 20
-- Express 5
-- PostgreSQL
-- Sequelize 6
-- bcrypt and JSON Web Tokens
-- Swagger UI and swagger-jsdoc
-- Docker and Docker Compose
+- Node.js 22 (engines `>=20`), TypeScript (strict)
+- Express 5, Prisma 6 with PostgreSQL 16
+- Zod 4 validation with strict schemas on every body and UUID params
+- Vitest + Supertest, Docker Compose, GitHub Actions CI
+
+## Quick start
+
+Copy the example env and fill in real values — secrets have **no**
+code-level defaults; the app fails fast at startup without them:
+
+```bash
+cp .env.example .env
+# generate a JWT secret: openssl rand -hex 32
+```
+
+### Option A: Docker (dev)
+
+Starts PostgreSQL, runs migrations, and serves the API with hot reload:
+
+```bash
+docker compose -f docker-compose.yaml -f docker-compose.dev.yaml up
+```
+
+Add `--profile test` to also start the disposable test database.
+Production shape (db + one-off migrate job + slim runtime image):
+
+```bash
+docker compose up -d --build
+```
+
+### Option B: local Node
+
+```bash
+docker compose up -d db     # PostgreSQL on POSTGRES_PORT (default 5432)
+npm install                 # postinstall runs `prisma generate`
+npm run db:deploy           # apply migrations (CI/prod path)
+npm run dev                 # tsx watch on PORT (default 5000)
+```
+
+Verify with `curl http://localhost:5000/health/live`.
+
+## Environment variables
+
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `DATABASE_URL` | yes | PostgreSQL connection string used by Prisma |
+| `JWT_SECRET` | yes | Signs tokens. Production: ≥32 chars, non-placeholder (`openssl rand -hex 32`) |
+| `POSTGRES_PASSWORD` | compose | Password for the compose `db` service |
+| `PORT` | no | Default `5000` (1–65535) |
+| `NODE_ENV` | no | `development` (default) \| `test` \| `production` |
+| `CORS_ORIGINS` | no | Comma-separated allowed browser origins |
+| `TRUST_PROXY_HOPS` | no | Trusted reverse-proxy hops (default 0); set to 1 behind a single proxy (e.g. Render) |
+| `POSTGRES_PORT` / `TEST_DB_PORT` | compose | Host ports for db / test-db — override when worktrees run side by side |
+| `TEST_DATABASE_URL` | tests | Disposable test database; integration suites skip when unset |
+
+## API overview
+
+All routes are under `/api` and (except register/login) require
+`Authorization: Bearer <JWT>`. Every query is organization-scoped: a token
+used against another organization's path gets 403. List endpoints accept
+`?page=&limit=` (default 1/25, max limit 200) and return
+`{ data, total, page, limit }`.
+
+| Area | Routes |
+| --- | --- |
+| Auth | `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/change-password` |
+| Organization | `GET` / `PATCH /api/organizations/:organizationId` |
+| Users (ADMIN) | `GET`, `POST /api/organizations/:organizationId/users`, `PATCH …/users/:userId` |
+| Employees | CRUD under `/api/organizations/:organizationId/employees`, plus `…/:id/availabilities` (leave) |
+| Roles | CRUD under `/api/organizations/:organizationId/roles` |
+| Schedule periods | CRUD under `/api/organizations/:organizationId/schedule-periods`; `POST …/:periodId/generate`, `POST …/:periodId/publish`, `GET …/:periodId/assignments` |
+| Health | `GET /health/live`, `GET /health/ready` (alias `GET /health`) |
+
+Swagger UI is available at `/api-docs` in development/test only — it is
+never mounted in production.
+
+### Schedule generation and publishing
+
+- Generation is deterministic (same inputs → same roster) and atomic: it
+  either persists a complete work/rest assignment for every employee and
+  day, or fails with 422 listing the per-day/role coverage it could not
+  meet and persists nothing.
+- Publishing requires that complete, in-range schedule (never empty,
+  never stale after a date edit, never below coverage minimums) and then
+  locks the period: no regeneration, edits, deletion, or employee/role
+  master-data changes that would rewrite published history.
+
+## Testing
+
+Integration suites run against a real PostgreSQL test database (shared,
+truncated between tests, files run sequentially). Start it and migrate:
+
+```bash
+docker compose -f docker-compose.yaml -f docker-compose.dev.yaml --profile test up -d test-db
+DATABASE_URL=$TEST_DATABASE_URL npx prisma migrate deploy
+npm test                    # unit + integration
+npm run test:unit
+npm run test:integration
+```
+
+Full local verification:
+
+```bash
+npm run typecheck && npm run lint && npm run format:check && npm test
+```
 
 ## Project structure
 
 ```text
 src/
-  server.js          Application entry point and middleware setup
-  config/            PostgreSQL/Sequelize configuration
-  controllers/       HTTP request and database operations
-  models/            Sequelize Employer, Employee, Role, and Schedule models
-  routes/            Employer, employee, role, and schedule routes
-  swagger/           Swagger/OpenAPI setup and schemas
-migrations/          Database migration files
-Dockerfile           Node 20 container image
-docker-compose.yaml  Docker Compose development service
-package.json         npm scripts and dependencies
-setup.sh             Initial project scaffolding script
+  server.ts            boot, DB-connect retry, graceful shutdown
+  app.ts               Express app factory (tests import createApp)
+  config/              env validation (fail-fast) and Prisma singleton
+  routes/              route modules with Swagger annotations
+  controllers/         HTTP handlers; throw HttpError, query org-scoped
+  services/            auth and the deterministic scheduling engine
+  middleware/          requireAuth / requireRole / organizationScope, validate, errorHandler
+  validation/          Zod schemas (strict bodies, UUID params)
+  swagger/             OpenAPI setup (mounted outside production)
+prisma/                schema + reviewed migrations
+tests/                 unit and integration suites (Vitest + Supertest)
 ```
-
-## API routes
-
-All application routes are mounted below `/api`.
-
-| Resource | Routes |
-| --- | --- |
-| Employers | `POST /api/employers/register`, `POST /api/employers/login`, `GET /api/employers`, `GET /api/employers/:id`, `PUT /api/employers/:id`, `DELETE /api/employers/:id` |
-| Employees | `POST`, `GET`, `PUT`, and `DELETE` under `/api/employers/:employerId/employees` |
-| Roles | `POST`, `GET`, `PUT`, and `DELETE` under `/api/employers/:employerId/roles` |
-| Schedules | `POST /api/employers/:employerId/schedule` |
-
-Swagger documentation is available at:
-
-```text
-http://localhost:5000/api-docs
-```
-
-## Environment variables
-
-Create a `.env` file in the repository root:
-
-```dotenv
-PORT=5000
-DATABASE_URL=postgres://username:password@host:5432/rotaflow
-JWT_SECRET=your-secret-key
-```
-
-- `PORT` is optional and defaults to `5000`.
-- `DATABASE_URL` is required by the Sequelize connection.
-- `JWT_SECRET` is optional in the current implementation but should be set in every deployed environment. When unset, the employer controller uses `supersecretkey`.
-
-The database configuration currently enables SSL with `rejectUnauthorized: false` for PostgreSQL connections.
-
-## Local setup
-
-### Node.js
-
-Node.js 20 is the version used by the Docker image.
-
-```bash
-git clone https://github.com/muthomi101/rotaflow-backend.git
-cd rotaflow-backend
-npm install
-```
-
-Create `.env`, then start the API:
-
-```bash
-npm start
-```
-
-For automatic restarts during development:
-
-```bash
-npm run dev
-```
-
-The server starts only after Sequelize connects and runs `sequelize.sync({ alter: true })`. The health/test route is:
-
-```text
-GET http://localhost:5000/
-```
-
-### Docker Compose
-
-The Compose file starts the backend only; it does not start a PostgreSQL container. Supply a PostgreSQL `DATABASE_URL` in `.env` or add database environment configuration to the service.
-
-```bash
-docker compose up --build
-```
-
-The backend is published on port `5000` and runs `npm run dev` in the container.
-
-## Schedule generation
-
-Generate a four-week schedule for an employer:
-
-```bash
-curl -X POST http://localhost:5000/api/employers/EMPLOYER_ID/schedule \
-  -H "Content-Type: application/json" \
-  -d '{"restPerWeek": 2}'
-```
-
-`restPerWeek` controls the attempted rest-week distribution. Each employee receives an entry for all four weeks, with one randomly selected week marked `rest` and the remaining weeks marked `work`. Existing schedules for the employer are deleted before the new entries are created.
-
-## Testing
-
-```bash
-npm test
-npm run test:unit
-npm run test:e2e
-npm run test:coverage
-```
-
-The unit suite mocks database and controller dependencies. The E2E suite starts the Express app with Supertest and mocks the data layer where no test database is configured.
-
-## Notes and current behavior
-
-- Employer registration and login use National ID plus password credentials.
-- JWT generation exists, but the current route handlers do not appear to enforce authentication middleware globally or on individual routes.
-- CORS allows `http://localhost:5173` and `https://rotaflow-frontend.vercel.app`.
-- `sequelize.sync({ alter: true })` updates database models automatically at startup; migrations are also stored in `migrations/`.

@@ -3,6 +3,8 @@ import swaggerUi from "swagger-ui-express";
 import path from "path";
 import type { Express } from "express";
 
+import type { AppConfig } from "../config/env";
+
 const options: swaggerJsdoc.Options = {
   definition: {
     openapi: "3.0.0",
@@ -32,6 +34,9 @@ const options: swaggerJsdoc.Options = {
 
 const specs = swaggerJsdoc(options);
 
-export function setupSwagger(app: Express): void {
+export function setupSwagger(app: Express, config: AppConfig): void {
+  // API docs are a development aid: never expose the full API surface
+  // (and an unauthenticated UI) in production.
+  if (config.NODE_ENV === "production") return;
   app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(specs));
 }

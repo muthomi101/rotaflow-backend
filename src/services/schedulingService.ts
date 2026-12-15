@@ -53,19 +53,9 @@ export async function lockPeriodRow(
   return rows[0] ?? null;
 }
 
-/**
- * Per-organization advisory lock, held to transaction end. Serializes the
- * overlap check + period write in create/update so two concurrent calls
- * cannot both pass the check and create overlapping periods.
- */
-export async function lockOrganizationAdvisory(
-  tx: Prisma.TransactionClient,
-  organizationId: string,
-): Promise<void> {
-  // $executeRaw, not $queryRaw: the function returns void, which Prisma
-  // cannot deserialize as a result column.
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${organizationId})::bigint)`;
-}
+// The advisory-lock helper lives in utils (shared with user management);
+// re-exported here for the existing scheduling call sites.
+export { lockOrganizationAdvisory } from "../utils/advisoryLock";
 
 /**
  * Generate (or regenerate) a DRAFT period's assignments. Replaces the
