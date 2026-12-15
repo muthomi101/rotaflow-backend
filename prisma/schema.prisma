@@ -1,0 +1,81 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ScheduleStatus {
+  work
+  rest
+}
+
+model Employer {
+  id               String     @id @default(uuid()) @db.Uuid
+  name             String
+  nationalId       String     @unique
+  phoneNumber      String
+  email            String?
+  organizationName String
+  departmentName   String
+  password         String
+  employees        Employee[]
+  roles            Role[]
+  schedules        Schedule[]
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  @@map("employers")
+}
+
+model Employee {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  nationalId  String
+  phoneNumber String?
+  email       String?
+  roleId      String?  @db.Uuid
+  role        Role?    @relation(fields: [roleId], references: [id], onDelete: SetNull)
+  employerId  String   @db.Uuid
+  employer    Employer @relation(fields: [employerId], references: [id], onDelete: Cascade)
+  schedules   Schedule[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([employerId, nationalId])
+  @@map("employees")
+}
+
+model Role {
+  id          String     @id @default(uuid()) @db.Uuid
+  name        String
+  description String?
+  employerId  String     @db.Uuid
+  employer    Employer   @relation(fields: [employerId], references: [id], onDelete: Cascade)
+  employees   Employee[]
+  schedules   Schedule[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@unique([employerId, name])
+  @@map("roles")
+}
+
+model Schedule {
+  id         String         @id @default(uuid()) @db.Uuid
+  employerId String         @db.Uuid
+  employer   Employer       @relation(fields: [employerId], references: [id], onDelete: Cascade)
+  employeeId String         @db.Uuid
+  employee   Employee       @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  week       Int
+  status     ScheduleStatus
+  roleId     String?        @db.Uuid
+  role       Role?          @relation(fields: [roleId], references: [id], onDelete: SetNull)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@unique([employerId, employeeId, week])
+  @@map("schedules")
+}
