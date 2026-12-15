@@ -19,9 +19,8 @@ The scheduler assigns each employee to work or rest across weeks 1–4. The API 
 
 - Node.js 22
 - Express 5
-- PostgreSQL
-- Sequelize 6
-- bcrypt and JSON Web Tokens
+- PostgreSQL via Prisma 6
+- bcryptjs and JSON Web Tokens
 - Scalar API reference (`@scalar/express-api-reference`)
 - Docker and Docker Compose
 
@@ -29,17 +28,22 @@ The scheduler assigns each employee to work or rest across weeks 1–4. The API 
 
 ```text
 src/
-  server.js          Application entry point and middleware setup
-  config/            PostgreSQL/Sequelize configuration
-  controllers/       HTTP request and database operations
-  models/            Sequelize Employer, Employee, Role, and Schedule models
-  routes/            Employer, employee, role, and schedule routes
+  app.ts             Express app factory (middleware, routes, docs)
+  server.ts          Entry point: connect to the database, then listen
+  config/            Environment validation (Zod) and Prisma client
+  controllers/       Employer, employee, role, and schedule handlers
+  middleware/        Central error handler and 404 handler
   openapi/           OpenAPI spec and Scalar setup
-migrations/          Database migration files
-Dockerfile           Node 22 container image
-docker-compose.yaml  Docker Compose development service
+  routes/            Employer, employee, role, and schedule routes
+  utils/             Route-parameter helper
+prisma/
+  schema.prisma      Data model (Employer, Employee, Role, Schedule)
+  migrations/        Migration history
+tests/               Unit (supertest, no database required) and integration (real PostgreSQL) suites
+Dockerfile           Node 22 multi-stage image (build + production runtime)
+docker-compose.yaml  PostgreSQL, optional test database, and backend services
+.env.example         Environment template — copy to .env and fill in real values
 package.json         npm scripts and dependencies
-setup.sh             Initial project scaffolding script
 ```
 
 ## API routes
@@ -67,59 +71,73 @@ One deliberate omission: the spec declares no authentication scheme. Register an
 
 ## Environment variables
 
-Create a `.env` file in the repository root:
+Copy `.env.example` to `.env` in the repository root and fill in real values. The app validates its configuration at startup (`src/config/env.ts`) and fails fast on missing or invalid values — there are no defaults for secrets.
 
-```dotenv
-PORT=5000
-DATABASE_URL=postgres://username:password@host:5432/rotaflow
-JWT_SECRET=your-secret-key
-```
+Application variables:
 
-- `PORT` is optional and defaults to `5000`.
-- `DATABASE_URL` is required by the Sequelize connection.
-- `JWT_SECRET` is optional in the current implementation but should be set in every deployed environment. When unset, the employer controller uses `supersecretkey`.
+- `NODE_ENV` — optional, one of `development` (default), `test`, `production`.
+- `PORT` — optional, defaults to `5000`.
+- `DATABASE_URL` — **required.** PostgreSQL connection string used by Prisma.
+- `JWT_SECRET` — **required,** minimum 8 characters. Signs the JWTs issued on register/login. Use a long random value in production (e.g. `openssl rand -hex 32`).
+- `CORS_ORIGINS` — optional, comma-separated allowed browser origins. Defaults to `http://localhost:5173,https://rotaflow-frontend.vercel.app`.
 
-The database configuration currently enables SSL with `rejectUnauthorized: false` for PostgreSQL connections.
+Docker Compose only (see `docker-compose.yaml`):
+
+- `POSTGRES_USER` — optional, defaults to `postgres`.
+- `POSTGRES_PASSWORD` — **required** by Compose; it fails fast without it.
+- `POSTGRES_DB` — optional, defaults to `rotaflow`.
+
+Tests only:
+
+- `TEST_DATABASE_URL` — connection string for the disposable integration-test database. The integration suite is skipped while this is unset.
 
 ## Local setup
 
 ### Node.js
 
-Node.js 22 is the version used by the Docker image.
+Node.js 22 is required (see `engines` in `package.json`). You also need a reachable PostgreSQL database — either your own or the one from Docker Compose below.
 
 ```bash
 git clone https://github.com/muthomi101/rotaflow-backend.git
 cd rotaflow-backend
-npm install
+cp .env.example .env   # then fill in real values
+npm install            # the postinstall script runs `prisma generate`
+npm run db:deploy      # apply prisma/migrations to DATABASE_URL
+npm run dev            # tsx watch src/server.ts, with automatic restarts
 ```
 
-Create `.env`, then start the API:
+For a production-style run instead of the dev watcher:
 
 ```bash
-npm start
+npm run build
+npm start              # node dist/server.js
 ```
 
-For automatic restarts during development:
-
-```bash
-npm run dev
-```
-
-The server starts only after Sequelize connects and runs `sequelize.sync({ alter: true })`. The health/test route is:
+On startup the server connects to the database with bounded retries and only then begins listening — it does not create or alter schema automatically, so run the migrations above first. Smoke checks:
 
 ```text
-GET http://localhost:5000/
+GET http://localhost:5000/                 -> "Rotaflow backend is running."
+GET http://localhost:5000/health/live      -> process liveness (does not touch the database)
+GET http://localhost:5000/health/ready     -> 200 when the database answers, otherwise 503
 ```
+
+Database scripts: `npm run db:migrate` (create/apply migrations in development), `npm run db:deploy` (apply migrations for deployment), `npm run db:studio` (Prisma Studio).
 
 ### Docker Compose
 
-The Compose file starts the backend only; it does not start a PostgreSQL container. Supply a PostgreSQL `DATABASE_URL` in `.env` or add database environment configuration to the service.
+With `.env` filled in (Compose requires `POSTGRES_PASSWORD` and `JWT_SECRET` from it — see `.env.example`):
 
 ```bash
 docker compose up --build
 ```
 
-The backend is published on port `5000` and runs `npm run dev` in the container.
+This starts PostgreSQL 16 (published on port `5432`, data in the `pgdata` volume) and the backend (published on port `5000`, source bind-mounted with `npm run dev` for local development). The backend waits for the database healthcheck before starting, and Compose builds its `DATABASE_URL` from the `POSTGRES_*` values.
+
+An optional disposable test database is available under the `test` profile:
+
+```bash
+docker compose --profile test up -d test-db   # PostgreSQL on localhost:5433 (database rotaflow_test)
+```
 
 ## Schedule generation
 
@@ -131,22 +149,34 @@ curl -X POST http://localhost:5000/api/employers/EMPLOYER_ID/schedule \
   -d '{"restPerWeek": 2}'
 ```
 
-`restPerWeek` controls the attempted rest-week distribution. Each employee receives an entry for all four weeks, with one randomly selected week marked `rest` and the remaining weeks marked `work`. Existing schedules for the employer are deleted before the new entries are created.
+`restPerWeek` controls the attempted rest-week distribution (a soft cap: up to 10 retries per employee, then the random pick is accepted anyway; omit it to assign rest weeks purely at random). Each employee receives an entry for all four weeks, with one randomly selected week marked `rest` and the remaining weeks marked `work`. Existing schedules for the employer are replaced with the new entries in a single transaction. Returns `404` when the employer has no employees.
 
 ## Testing
 
 ```bash
-npm test
-npm run test:unit
-npm run test:e2e
-npm run test:coverage
+npm test                   # full Vitest run (unit + integration)
+npm run test:unit          # no database required
+npm run test:integration   # requires TEST_DATABASE_URL (see below)
+npm run typecheck
+npm run lint
+npm run format:check
 ```
 
-The unit suite mocks database and controller dependencies. The E2E suite starts the Express app with Supertest and mocks the data layer where no test database is configured.
+The unit suite exercises the app with Supertest against `createApp()` without requiring a database (health endpoints, CORS and malformed-JSON handling, environment validation, and the Scalar/OpenAPI docs).
+
+The integration suite runs against a real PostgreSQL database and is **skipped unless `TEST_DATABASE_URL` is set**. Point it at the disposable database from Compose, apply the migrations, then run it:
+
+```bash
+docker compose --profile test up -d test-db
+DATABASE_URL=postgresql://postgres:postgres@localhost:5433/rotaflow_test?schema=public npm run db:deploy
+TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5433/rotaflow_test?schema=public npm run test:integration
+```
 
 ## Notes and current behavior
 
-- Employer registration and login use National ID plus password credentials.
-- JWT generation exists, but the current route handlers do not appear to enforce authentication middleware globally or on individual routes.
-- CORS allows `http://localhost:5173` and `https://rotaflow-frontend.vercel.app`.
-- `sequelize.sync({ alter: true })` updates database models automatically at startup; migrations are also stored in `migrations/`.
+- Employer registration and login use National ID plus password credentials. Passwords are bcrypt-hashed and never returned by the API.
+- Registration and login issue JWTs (1-day and 8-hour expiry respectively), but no route currently verifies a token or enforces authentication — see "Documentation" above for how the spec reflects this.
+- Request bodies are not schema-validated, apart from manual missing-field checks on employer register/login. Omitting a field the database requires on other endpoints surfaces as a `500` from the controller.
+- CORS allows the origins configured in `CORS_ORIGINS` (by default `http://localhost:5173` and `https://rotaflow-frontend.vercel.app`) and allows credentials.
+- The server never alters the schema at startup. Apply `prisma/migrations` explicitly with `npm run db:deploy` (or `db:migrate` in development) before first use.
+- `setup.sh` is a leftover scaffolding script from the project's earliest iteration (it generates a plain-JavaScript Express app). It is not used by the current build, test, or Docker flows and is kept only for historical reference.
