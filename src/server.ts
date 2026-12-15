@@ -25,7 +25,15 @@ async function connectWithRetry(
     } catch (err) {
       if (attempt >= maxAttempts) throw err;
       const waitMs = Math.round(delay + Math.random() * 250);
-      console.error(`Database connection attempt ${attempt} failed; retrying in ${waitMs}ms...`);
+      const raw = err instanceof Error ? err.message : String(err);
+      const reason =
+        raw
+          .split("\n")
+          .map((line) => line.trim())
+          .find(Boolean) ?? "unknown error";
+      console.error(
+        `Database connection attempt ${attempt} failed (${reason.replace(/:\/\/(.+?)@/, "://***@")}); retrying in ${waitMs}ms...`,
+      );
       await sleep(waitMs);
       delay = Math.min(delay * 2, maxDelayMs);
     }
