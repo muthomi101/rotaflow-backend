@@ -179,4 +179,3 @@ TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5433/rotaflow_test?sc
 - Request bodies are not schema-validated, apart from manual missing-field checks on employer register/login. Omitting a field the database requires on other endpoints surfaces as a `500` from the controller.
 - CORS allows the origins configured in `CORS_ORIGINS` (by default `http://localhost:5173` and `https://rotaflow-frontend.vercel.app`) and allows credentials.
 - The server never alters the schema at startup. Apply `prisma/migrations` explicitly with `npm run db:deploy` (or `db:migrate` in development) before first use.
-- `setup.sh` is a leftover scaffolding script from the project's earliest iteration (it generates a plain-JavaScript Express app). It is not used by the current build, test, or Docker flows and is kept only for historical reference.
