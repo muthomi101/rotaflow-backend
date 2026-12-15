@@ -2,12 +2,10 @@ import express from "express";
 
 import * as organizationController from "../controllers/organizationController";
 import * as userController from "../controllers/userController";
-import { generateMonthlySchedule } from "../controllers/scheduleController";
 import { organizationScope, requireAuth, requireRole } from "../middleware/auth";
 import { validate } from "../middleware/validate";
 import {
   createUserSchema,
-  generateScheduleSchema,
   organizationParamsSchema,
   organizationUserParamsSchema,
   updateOrganizationSchema,
@@ -15,6 +13,7 @@ import {
 } from "../validation/schemas";
 import employeeRoutes from "./employeeRoutes";
 import roleRoutes from "./roleRoutes";
+import schedulePeriodRoutes from "./schedulePeriodRoutes";
 
 const router = express.Router();
 
@@ -168,34 +167,8 @@ router.patch(
   userController.updateUser,
 );
 
-/**
- * @swagger
- * /api/organizations/{organizationId}/schedule:
- *   post:
- *     summary: Generate the 4-week cyclical schedule for your organization
- *     tags: [Organizations]
- *     security: [{ bearerAuth: [] }]
- *     parameters: [{ in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             properties:
- *               restPerWeek: { type: integer, minimum: 0, maximum: 4, default: 1, example: 1 }
- *     responses:
- *       201: { description: Schedule generated (replaces the previous one) }
- *       404: { description: No employees found }
- */
-router.post(
-  "/:organizationId/schedule",
-  validate({ params: organizationParamsSchema, body: generateScheduleSchema }),
-  organizationScope,
-  generateMonthlySchedule,
-);
-
 router.use("/:organizationId/employees", orgParams, organizationScope, employeeRoutes);
 router.use("/:organizationId/roles", orgParams, organizationScope, roleRoutes);
+router.use("/:organizationId/schedule-periods", orgParams, organizationScope, schedulePeriodRoutes);
 
 export default router;

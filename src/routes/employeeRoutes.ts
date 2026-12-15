@@ -1,8 +1,11 @@
 import express from "express";
 
+import * as availabilityController from "../controllers/availabilityController";
 import * as employeeController from "../controllers/employeeController";
 import { validate } from "../middleware/validate";
 import {
+  availabilityItemParamsSchema,
+  createAvailabilitySchema,
   createEmployeeSchema,
   employeeParamsSchema,
   updateEmployeeSchema,
@@ -108,5 +111,68 @@ router.put(
   employeeController.updateEmployee,
 );
 router.delete("/:id", idParams, employeeController.deleteEmployee);
+
+/**
+ * @swagger
+ * /api/organizations/{organizationId}/employees/{id}/availabilities:
+ *   post:
+ *     summary: Mark an employee unavailable (leave) for a date range — the generator never assigns work then
+ *     tags: [Employees]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - { in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }
+ *       - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [startDate, endDate]
+ *             properties:
+ *               startDate: { type: string, format: date, example: "2027-01-10" }
+ *               endDate: { type: string, format: date, example: "2027-01-14" }
+ *               reason: { type: string, example: "Annual leave" }
+ *     responses:
+ *       201: { description: Availability created }
+ *       404: { description: Employee not found }
+ *   get:
+ *     summary: List an employee's availability ranges
+ *     tags: [Employees]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - { in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }
+ *       - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+ *     responses:
+ *       200: { description: Availability ranges ordered by startDate }
+ */
+router.post(
+  "/:id/availabilities",
+  idParams,
+  validate({ body: createAvailabilitySchema }),
+  availabilityController.createAvailability,
+);
+router.get("/:id/availabilities", idParams, availabilityController.listAvailabilities);
+
+/**
+ * @swagger
+ * /api/organizations/{organizationId}/employees/{id}/availabilities/{availabilityId}:
+ *   delete:
+ *     summary: Delete an availability range
+ *     tags: [Employees]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - { in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }
+ *       - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+ *       - { in: path, name: availabilityId, required: true, schema: { type: string, format: uuid } }
+ *     responses:
+ *       200: { description: Availability deleted }
+ *       404: { description: Availability not found }
+ */
+router.delete(
+  "/:id/availabilities/:availabilityId",
+  validate({ params: availabilityItemParamsSchema }),
+  availabilityController.deleteAvailability,
+);
 
 export default router;

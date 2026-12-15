@@ -6,5 +6,8 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     setupFiles: ["./tests/setup.ts"],
     testTimeout: 30_000,
+    // Integration suites share one PostgreSQL database and TRUNCATE it in
+    // beforeEach — test files must run sequentially, never in parallel.
+    fileParallelism: false,
   },
 });

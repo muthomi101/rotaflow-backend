@@ -49,15 +49,41 @@
  *         id: { type: string, format: uuid }
  *         name: { type: string, example: "Manager" }
  *         description: { type: string, example: "Manages a team of employees" }
+ *         minPerDay: { type: integer, minimum: 0, default: 1, description: Minimum employees of this role scheduled to work each day }
  *         organizationId: { type: string, format: uuid }
  *
- *     Schedule:
+ *     SchedulePeriod:
  *       type: object
  *       properties:
  *         id: { type: string, format: uuid }
+ *         organizationId: { type: string, format: uuid }
+ *         name: { type: string, example: "January 2027" }
+ *         startDate: { type: string, format: date }
+ *         endDate: { type: string, format: date }
+ *         status: { type: string, enum: [DRAFT, PUBLISHED] }
+ *         createdAt: { type: string, format: date-time }
+ *         updatedAt: { type: string, format: date-time }
+ *
+ *     EmployeeAvailability:
+ *       type: object
+ *       properties:
+ *         id: { type: string, format: uuid }
+ *         organizationId: { type: string, format: uuid }
+ *         employeeId: { type: string, format: uuid }
+ *         startDate: { type: string, format: date }
+ *         endDate: { type: string, format: date }
+ *         reason: { type: string }
+ *
+ *     Schedule:
+ *       type: object
+ *       description: One assignment row returned by the period assignments endpoint
+ *       properties:
+ *         id: { type: string, format: uuid }
+ *         periodId: { type: string, format: uuid }
  *         employeeId: { type: string, format: uuid }
  *         employeeName: { type: string }
- *         employeeRole: { type: string }
- *         week: { type: integer, minimum: 1, maximum: 4 }
+ *         employeeRole: { type: string, nullable: true }
+ *         roleId: { type: string, format: uuid, nullable: true }
+ *         date: { type: string, format: date }
  *         status: { type: string, enum: [work, rest] }
  */

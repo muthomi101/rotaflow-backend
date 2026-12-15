@@ -18,7 +18,12 @@ export const createRole = async (req: Request, res: Response) => {
   }
 
   const role = await prisma.role.create({
-    data: { name: body.name, description: body.description, organizationId },
+    data: {
+      name: body.name,
+      description: body.description,
+      minPerDay: body.minPerDay ?? 1,
+      organizationId,
+    },
   });
   res.status(201).json({ message: "Role created", role });
 };
@@ -57,6 +62,7 @@ export const updateRole = async (req: Request, res: Response) => {
     data: {
       name: body.name ?? role.name,
       description: body.description ?? role.description,
+      minPerDay: body.minPerDay ?? role.minPerDay,
     },
   });
 

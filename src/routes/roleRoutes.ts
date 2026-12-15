@@ -33,6 +33,7 @@ const idParams = validate({ params: roleParamsSchema });
  *             properties:
  *               name: { type: string, example: "Manager" }
  *               description: { type: string, example: "Manages a team of employees" }
+ *               minPerDay: { type: integer, minimum: 0, default: 1, example: 1 }
  *     responses:
  *       201: { description: Role created }
  *       400: { description: Role already exists in this organization }
