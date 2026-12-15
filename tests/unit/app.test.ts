@@ -41,7 +41,7 @@ describe("app skeleton", () => {
 
   it("malformed JSON returns 400 via the central error handler", async () => {
     const res = await request(app)
-      .post("/api/employers/login")
+      .post("/api/auth/login")
       .set("Content-Type", "application/json")
       .send("{not json");
     expect(res.status).toBe(400);

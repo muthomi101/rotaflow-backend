@@ -1,176 +1,97 @@
 import express from "express";
-const router = express.Router({ mergeParams: true });
 
 import * as roleController from "../controllers/roleController";
+import { validate } from "../middleware/validate";
+import { createRoleSchema, roleParamsSchema, updateRoleSchema } from "../validation/schemas";
+
+const router = express.Router({ mergeParams: true });
+
+const idParams = validate({ params: roleParamsSchema });
 
 /**
  * @swagger
  * tags:
  *   name: Roles
- *   description: Role management within an employer
+ *   description: Job roles within your organization (token-scoped)
  */
 
 /**
  * @swagger
- * /api/employers/{employerId}/roles:
+ * /api/organizations/{organizationId}/roles:
  *   post:
- *     summary: Create a new role for an employer
+ *     summary: Create a role
  *     tags: [Roles]
- *     parameters:
- *       - in: path
- *         name: employerId
- *         required: true
- *         schema:
- *           type: string
- *         description: The employer's ID
+ *     security: [{ bearerAuth: [] }]
+ *     parameters: [{ in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }]
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
  *           schema:
- *             $ref: '#/components/schemas/Role'
+ *             type: object
+ *             required: [name]
+ *             properties:
+ *               name: { type: string, example: "Manager" }
+ *               description: { type: string, example: "Manages a team of employees" }
  *     responses:
- *       201:
- *         description: Role created successfully
- */
-router.post("/", roleController.createRole);
-
-/**
- * @swagger
- * /api/employers/{employerId}/roles:
+ *       201: { description: Role created }
+ *       400: { description: Role already exists in this organization }
  *   get:
- *     summary: Get all roles for an employer
+ *     summary: List roles of your organization
  *     tags: [Roles]
- *     parameters:
- *       - in: path
- *         name: employerId
- *         required: true
- *         schema:
- *           type: string
- *         description: The employer's ID
+ *     security: [{ bearerAuth: [] }]
+ *     parameters: [{ in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }]
  *     responses:
- *       200:
- *         description: A list of roles
- *         content:
- *           application/json:
- *             schema:
- *               type: array
- *               items:
- *                 $ref: '#/components/schemas/Role'
+ *       200: { description: Roles }
  */
+router.post("/", validate({ body: createRoleSchema }), roleController.createRole);
 router.get("/", roleController.getRoles);
 
 /**
  * @swagger
- * /api/employers/{employerId}/roles/{id}:
- *   put:
- *     summary: Update a role by ID
+ * /api/organizations/{organizationId}/roles/{id}:
+ *   get:
+ *     summary: Get one role
  *     tags: [Roles]
+ *     security: [{ bearerAuth: [] }]
  *     parameters:
- *       - in: path
- *         name: employerId
- *         required: true
- *         schema:
- *           type: string
- *         description: The employer's ID
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: string
- *         description: Role ID
+ *       - { in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }
+ *       - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+ *     responses:
+ *       200: { description: Role }
+ *       404: { description: Role not found }
+ *   put:
+ *     summary: Update a role
+ *     tags: [Roles]
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - { in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }
+ *       - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
  *           schema:
- *             $ref: '#/components/schemas/Role'
+ *             type: object
+ *             properties:
+ *               name: { type: string }
+ *               description: { type: string }
  *     responses:
- *       200:
- *         description: Role updated successfully
- */
-/**
- * @swagger
- * /api/employers/{employerId}/roles/{id}:
- *   get:
- *     summary: Get a specific role by ID
- *     tags: [Roles]
- *     parameters:
- *       - in: path
- *         name: employerId
- *         required: true
- *         schema:
- *           type: string
- *         description: The employer's ID
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: string
- *         description: The role ID
- *     responses:
- *       200:
- *         description: Role found
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/Role'
- *       404:
- *         description: Role not found
- */
-router.get("/:id", roleController.getRoleById);
-
-router.put("/:id", roleController.updateRole);
-
-/**
- * @swagger
- * /api/employers/{employerId}/roles/{id}:
+ *       200: { description: Role updated }
+ *       404: { description: Role not found }
  *   delete:
- *     summary: Delete a role by ID
+ *     summary: Delete a role
  *     tags: [Roles]
+ *     security: [{ bearerAuth: [] }]
  *     parameters:
- *       - in: path
- *         name: employerId
- *         required: true
- *         schema:
- *           type: string
- *         description: The employer's ID
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: string
- *         description: Role ID
+ *       - { in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }
+ *       - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
  *     responses:
- *       204:
- *         description: Role deleted successfully
+ *       200: { description: Role deleted }
+ *       404: { description: Role not found }
  */
-router.delete("/:id", roleController.deleteRole);
+router.get("/:id", idParams, roleController.getRoleById);
+router.put("/:id", idParams, validate({ body: updateRoleSchema }), roleController.updateRole);
+router.delete("/:id", idParams, roleController.deleteRole);
 
 export default router;
-
-/**
- * @swagger
- * components:
- *   schemas:
- *     Role:
- *       type: object
- *       required:
- *         - name
- *         - employerId
- *       properties:
- *         id:
- *           type: string
- *           format: uuid
- *           example: "a1b2c3d4-e5f6-7890-ab12-cd34ef56gh78"
- *         name:
- *           type: string
- *           example: "Manager"
- *         description:
- *           type: string
- *           example: "Manages a team of employees"
- *         employerId:
- *           type: string
- *           format: uuid
- *           example: "71af1f19-35c1-4439-bb25-a04b111271ef"
- */

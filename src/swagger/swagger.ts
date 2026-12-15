@@ -10,6 +10,15 @@ const options: swaggerJsdoc.Options = {
       title: "Rotaflow API",
       version: "1.0.0",
     },
+    components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: "http",
+          scheme: "bearer",
+          bearerFormat: "JWT",
+        },
+      },
+    },
   },
   // Route files live in src/routes during development (tsx) and in
   // dist/routes after compilation — scan both extensions.

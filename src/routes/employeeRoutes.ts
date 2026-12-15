@@ -1,168 +1,79 @@
 import express from "express";
-const router = express.Router({ mergeParams: true });
+
 import * as employeeController from "../controllers/employeeController";
+import { validate } from "../middleware/validate";
+import {
+  createEmployeeSchema,
+  employeeParamsSchema,
+  updateEmployeeSchema,
+} from "../validation/schemas";
+
+const router = express.Router({ mergeParams: true });
+
+const idParams = validate({ params: employeeParamsSchema });
 
 /**
  * @swagger
  * tags:
  *   name: Employees
- *   description: Employee management under an employer
+ *   description: Employees of your organization (token-scoped)
  */
 
 /**
  * @swagger
- * /api/employers/{employerId}/employees:
+ * /api/organizations/{organizationId}/employees:
  *   post:
- *     summary: Create a new employee under an employer
+ *     summary: Create an employee
  *     tags: [Employees]
- *     parameters:
- *       - in: path
- *         name: employerId
- *         required: true
- *         schema:
- *           type: string
- *         description: Employer ID
+ *     security: [{ bearerAuth: [] }]
+ *     parameters: [{ in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }]
  *     requestBody:
  *       required: true
  *       content:
  *         application/json:
  *           schema:
  *             type: object
- *             required:
- *               - name
- *               - nationalId
- *               - phoneNumber
+ *             required: [name, nationalId]
  *             properties:
- *               name:
- *                 type: string
- *               nationalId:
- *                 type: string
- *               phoneNumber:
- *                 type: string
- *               email:
- *                 type: string
- *               roleId:
- *                 type: string
+ *               name: { type: string }
+ *               nationalId: { type: string }
+ *               phoneNumber: { type: string }
+ *               email: { type: string, format: email }
+ *               roleId: { type: string, format: uuid }
  *     responses:
- *       201:
- *         description: Employee created
- *       400:
- *         description: Invalid input
- *       500:
- *         description: Server error
- */
-router.post("/", employeeController.createEmployee);
-
-/**
- * @swagger
- * /api/employers/{employerId}/employees:
+ *       201: { description: Employee created }
+ *       400: { description: Validation failed / role not in this organization }
  *   get:
- *     summary: Get all employees under an employer
+ *     summary: List employees of your organization
  *     tags: [Employees]
- *     parameters:
- *       - in: path
- *         name: employerId
- *         required: true
- *         schema:
- *           type: string
- *         description: Employer ID
+ *     security: [{ bearerAuth: [] }]
+ *     parameters: [{ in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }]
  *     responses:
- *       200:
- *         description: List of employees
- *         content:
- *           application/json:
- *             schema:
- *               type: array
- *               items:
- *                 type: object
- *                 properties:
- *                   id:
- *                     type: string
- *                   name:
- *                     type: string
- *                   nationalId:
- *                     type: string
- *                   phoneNumber:
- *                     type: string
- *       404:
- *         description: Employer not found
- *       500:
- *         description: Server error
+ *       200: { description: Employees with their roles }
  */
+router.post("/", validate({ body: createEmployeeSchema }), employeeController.createEmployee);
 router.get("/", employeeController.getEmployees);
 
 /**
  * @swagger
- * /api/employers/{employerId}/employees/{id}:
+ * /api/organizations/{organizationId}/employees/{id}:
  *   get:
- *     summary: Get a single employee under an employer
+ *     summary: Get one employee
  *     tags: [Employees]
+ *     security: [{ bearerAuth: [] }]
  *     parameters:
- *       - in: path
- *         name: employerId
- *         required: true
- *         schema:
- *           type: string
- *         description: Employer ID
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: string
- *         description: Employee ID
+ *       - { in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }
+ *       - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
  *     responses:
- *       200:
- *         description: Employee details
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 id:
- *                   type: string
- *                 name:
- *                   type: string
- *                 nationalId:
- *                   type: string
- *                 phoneNumber:
- *                   type: string
- *                 email:
- *                   type: string
- *                 role:
- *                   type: object
- *                   properties:
- *                     id:
- *                       type: string
- *                     name:
- *                       type: string
- *                     description:
- *                       type: string
- *       404:
- *         description: Employer or Employee not found
- *       500:
- *         description: Server error
- */
-router.get("/:id", employeeController.getEmployeeById);
-
-/**
- * @swagger
- * /api/employers/{employerId}/employees/{id}:
+ *       200: { description: Employee }
+ *       404: { description: Employee not found }
  *   put:
- *     summary: Update an employee's details
+ *     summary: Update an employee
  *     tags: [Employees]
+ *     security: [{ bearerAuth: [] }]
  *     parameters:
- *       - in: path
- *         name: employerId
- *         required: true
- *         schema:
- *           type: string
- *         description: Employer ID
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: string
- *         description: Employee ID
+ *       - { in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }
+ *       - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
  *     requestBody:
  *       required: true
  *       content:
@@ -170,53 +81,32 @@ router.get("/:id", employeeController.getEmployeeById);
  *           schema:
  *             type: object
  *             properties:
- *               name:
- *                 type: string
- *               nationalId:
- *                 type: string
- *               phoneNumber:
- *                 type: string
- *               email:
- *                 type: string
- *               roleId:
- *                 type: string
+ *               name: { type: string }
+ *               nationalId: { type: string }
+ *               phoneNumber: { type: string }
+ *               email: { type: string, format: email }
+ *               roleId: { type: string, format: uuid }
  *     responses:
- *       200:
- *         description: Employee updated successfully
- *       404:
- *         description: Employer or Employee not found
- *       500:
- *         description: Server error
- */
-router.put("/:id", employeeController.updateEmployee);
-
-/**
- * @swagger
- * /api/employers/{employerId}/employees/{id}:
+ *       200: { description: Employee updated }
+ *       404: { description: Employee not found }
  *   delete:
- *     summary: Delete an employee under an employer
+ *     summary: Delete an employee (and their schedule entries)
  *     tags: [Employees]
+ *     security: [{ bearerAuth: [] }]
  *     parameters:
- *       - in: path
- *         name: employerId
- *         required: true
- *         schema:
- *           type: string
- *         description: Employer ID
- *       - in: path
- *         name: id
- *         required: true
- *         schema:
- *           type: string
- *         description: Employee ID
+ *       - { in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }
+ *       - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
  *     responses:
- *       200:
- *         description: Employee deleted successfully
- *       404:
- *         description: Employer or Employee not found
- *       500:
- *         description: Server error
+ *       200: { description: Employee deleted }
+ *       404: { description: Employee not found }
  */
-router.delete("/:id", employeeController.deleteEmployee);
+router.get("/:id", idParams, employeeController.getEmployeeById);
+router.put(
+  "/:id",
+  idParams,
+  validate({ body: updateEmployeeSchema }),
+  employeeController.updateEmployee,
+);
+router.delete("/:id", idParams, employeeController.deleteEmployee);
 
 export default router;
