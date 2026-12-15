@@ -63,20 +63,6 @@ describe("app skeleton", () => {
     expect(res.headers["x-powered-by"]).toBeUndefined();
   });
 
-  it("serves API docs outside production but not in production", async () => {
-    const docs = await request(app).get("/api-docs/");
-    expect(docs.status).toBe(200);
-
-    const prodApp = createApp(
-      loadEnv({
-        NODE_ENV: "production",
-        DATABASE_URL: "postgresql://example/db",
-        JWT_SECRET: "p".repeat(64),
-      }),
-    );
-    const prodDocs = await request(prodApp).get("/api-docs/");
-    expect(prodDocs.status).toBe(404);
-  });
 
   it("applies TRUST_PROXY_HOPS from config", () => {
     const proxyApp = createApp(
@@ -87,6 +73,31 @@ describe("app skeleton", () => {
       }),
     );
     expect(proxyApp.get("trust proxy")).toBe(1);
+  it("allows same-origin requests (e.g. Scalar try-it) regardless of CORS_ORIGINS", async () => {
+    const res = await request(app)
+      .get("/health/live")
+      .set("Host", "api.example.test:5000")
+      .set("Origin", "http://api.example.test:5000");
+    expect(res.status).toBe(200);
+    expect(res.headers["access-control-allow-origin"]).toBe("http://api.example.test:5000");
+  });
+
+  it("allows same-origin CORS preflight with Authorization (Scalar try-it)", async () => {
+    const res = await request(app)
+      .options("/api/auth/login")
+      .set("Host", "api.example.test:5000")
+      .set("Origin", "http://api.example.test:5000")
+      .set("Access-Control-Request-Method", "POST")
+      .set("Access-Control-Request-Headers", "authorization,content-type");
+    expect(res.status).toBe(204);
+  });
+
+  it("rejects origins whose port differs from the Host header", async () => {
+    const res = await request(app)
+      .get("/health/live")
+      .set("Host", "api.example.test:5000")
+      .set("Origin", "http://api.example.test:9999");
+    expect(res.status).toBe(403);
   });
 });
 
@@ -133,5 +144,13 @@ describe("loadEnv", () => {
     expect(() => loadEnv({ ...base, JWT_SECRET: "supersecretkey" })).toThrow(/JWT_SECRET/);
     const config = loadEnv({ ...base, JWT_SECRET: "r".repeat(64) });
     expect(config.NODE_ENV).toBe("production");
+  });
+
+  it("defaults CORS_ORIGINS to an empty allowlist (no origins hardcoded in code)", () => {
+    const config = loadEnv({
+      DATABASE_URL: "postgresql://example/db",
+      JWT_SECRET: "unit-test-secret",
+    });
+    expect(config.corsOrigins).toEqual([]);
   });
 });

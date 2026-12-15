@@ -77,10 +77,23 @@ export function createApp(config: AppConfig = env): Express {
     next();
   });
 
-  app.use(
+  app.use((req, res, next) => {
+    const requestHost = req.get("host");
+    // Same-origin requests (e.g. the Scalar docs at /api-reference calling
+    // this API) are always allowed, on any host/port the app is served from.
+    // Cross-origin requests must be listed in CORS_ORIGINS (environment only).
+    const isSameOrigin = (origin: string | undefined): boolean => {
+      if (!origin || !requestHost) return false;
+      try {
+        return new URL(origin).host === requestHost;
+      } catch {
+        return false;
+      }
+    };
+
     cors({
       origin: (origin, callback) => {
-        if (!origin || config.corsOrigins.includes(origin)) {
+        if (!origin || isSameOrigin(origin) || config.corsOrigins.includes(origin)) {
           callback(null, true);
         } else {
           const err = new Error("Not allowed by CORS") as Error & {
@@ -91,8 +104,8 @@ export function createApp(config: AppConfig = env): Express {
         }
       },
       credentials: true,
-    }),
-  );
+    })(req, res, next);
+  });
 
   app.use(express.json());
 

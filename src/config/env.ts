@@ -25,7 +25,9 @@ const envSchema = z
     // direct exposure). Only set this when a proxy (e.g. Render's) really
     // is in front: it makes req.ip and rate limiting follow X-Forwarded-For.
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
-    CORS_ORIGINS: z.string().default("http://localhost:5173,https://rotaflow-frontend.vercel.app"),
+    // No hardcoded origins: deployed frontend URLs belong in the environment
+    // (.env / hosting config), never in source. Empty = no cross-origin origins.
+    CORS_ORIGINS: z.string().default(""),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV !== "production") return;
