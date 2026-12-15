@@ -220,23 +220,37 @@ describe.skipIf(!hasTestDb)("auth + RBAC", () => {
       .send({ name: "Bad Email", nationalId: "99998888", email: "not-an-email" });
     expect(invalidEmail.status).toBe(400);
 
-    const schedule = await request(app)
-      .post(`/api/organizations/${orgA.organizationId}/schedule`)
+    const period = await request(app)
+      .post(`/api/organizations/${orgA.organizationId}/schedule-periods`)
       .set(bearer(managerToken))
-      .send({ restPerWeek: 1 });
-    expect(schedule.status).toBe(201);
-    expect(schedule.body.schedule).toHaveLength(4);
-    expect(
-      (schedule.body.schedule as Array<{ status: string }>).filter(
-        (entry) => entry.status === "rest",
-      ),
-    ).toHaveLength(1);
+      .send({
+        name: "January 2027",
+        startDate: "2027-01-01",
+        endDate: "2027-01-07",
+      });
+    expect(period.status).toBe(201);
+    const periodId = period.body.period.id as string;
 
-    const badRestPerWeek = await request(app)
-      .post(`/api/organizations/${orgA.organizationId}/schedule`)
+    // Single employee in this suite: relax rest rules so dated generation
+    // succeeds (rest/coverage depth is covered in scheduling.test.ts).
+    const generated = await request(app)
+      .post(`/api/organizations/${orgA.organizationId}/schedule-periods/${periodId}/generate`)
       .set(bearer(managerToken))
-      .send({ restPerWeek: 5 });
-    expect(badRestPerWeek.status).toBe(400);
+      .send({ minRestDaysPerWeek: 0, maxConsecutiveWorkDays: 14 });
+    expect(generated.status).toBe(201);
+    expect(generated.body.assignmentsCreated).toBe(7);
+
+    const assignments = await request(app)
+      .get(`/api/organizations/${orgA.organizationId}/schedule-periods/${periodId}/assignments`)
+      .set(bearer(managerToken));
+    expect(assignments.status).toBe(200);
+    expect(assignments.body).toHaveLength(7);
+
+    const badGenerate = await request(app)
+      .post(`/api/organizations/${orgA.organizationId}/schedule-periods/${periodId}/generate`)
+      .set(bearer(managerToken))
+      .send({ maxConsecutiveWorkDays: 0 });
+    expect(badGenerate.status).toBe(400);
 
     // Org settings are ADMIN-only.
     const managerPatch = await request(app)
