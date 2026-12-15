@@ -2,6 +2,11 @@ import { z } from "zod";
 
 const passwordSchema = z.string().min(8, "Password must be at least 8 characters").max(72);
 
+// Emails are identity keys: trim and lowercase before validation so
+// "Jane@Example.com", "jane@example.com" and " jane@example.com " are
+// one account, not duplicates that cannot log in to each other.
+const emailSchema = z.string().trim().toLowerCase().pipe(z.email());
+
 // ---- Params ---------------------------------------------------------------
 
 export const organizationParamsSchema = z.object({
@@ -25,7 +30,7 @@ export const roleParamsSchema = z.object({
 
 export const registerSchema = z.strictObject({
   name: z.string().trim().min(1),
-  email: z.email(),
+  email: emailSchema,
   password: passwordSchema,
   nationalId: z.string().trim().min(1),
   phoneNumber: z.string().trim().min(1),
@@ -34,7 +39,7 @@ export const registerSchema = z.strictObject({
 });
 
 export const loginSchema = z.strictObject({
-  email: z.email(),
+  email: emailSchema,
   password: z.string().min(1),
 });
 
@@ -49,12 +54,12 @@ export const updateOrganizationSchema = z.strictObject({
   name: z.string().trim().min(1).optional(),
   departmentName: z.string().trim().min(1).optional(),
   phoneNumber: z.string().trim().min(1).optional(),
-  email: z.email().optional(),
+  email: emailSchema.optional(),
 });
 
 export const createUserSchema = z.strictObject({
   name: z.string().trim().min(1),
-  email: z.email(),
+  email: emailSchema,
   password: passwordSchema,
   role: z.enum(["ADMIN", "MANAGER"]).default("MANAGER"),
 });
@@ -70,7 +75,7 @@ export const createEmployeeSchema = z.strictObject({
   name: z.string().trim().min(1),
   nationalId: z.string().trim().min(1),
   phoneNumber: z.string().trim().min(1).optional(),
-  email: z.email().optional(),
+  email: emailSchema.optional(),
   roleId: z.uuid().optional(),
 });
 
@@ -78,7 +83,7 @@ export const updateEmployeeSchema = z.strictObject({
   name: z.string().trim().min(1).optional(),
   nationalId: z.string().trim().min(1).optional(),
   phoneNumber: z.string().trim().min(1).optional(),
-  email: z.email().optional(),
+  email: emailSchema.optional(),
   roleId: z.uuid().optional(),
 });
 

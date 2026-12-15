@@ -297,4 +297,72 @@ describe.skipIf(!hasTestDb)("auth + RBAC", () => {
       .send({ email: org.email, password: "new-password-2" });
     expect(relogin.status).toBe(200);
   });
+
+  it("normalizes email case on register and login", async () => {
+    const org = await registerOrg(app, { email: "Jane.Doe@Example.COM" });
+
+    const me = await request(app).get("/api/auth/me").set(bearer(org.token));
+    expect(me.status).toBe(200);
+    expect(me.body.user.email).toBe("jane.doe@example.com");
+
+    const upperLogin = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "JANE.DOE@EXAMPLE.COM", password: org.password });
+    expect(upperLogin.status).toBe(200);
+
+    const spacedLogin = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "  jane.doe@example.com ", password: org.password });
+    expect(spacedLogin.status).toBe(200);
+  });
+
+  it("prevents demoting or deactivating the last active admin", async () => {
+    const org = await registerOrg(app);
+
+    // Sole admin cannot demote themselves.
+    const demoteSole = await request(app)
+      .patch(`/api/organizations/${org.organizationId}/users/${org.userId}`)
+      .set(bearer(org.token))
+      .send({ role: "MANAGER" });
+    expect(demoteSole.status).toBe(409);
+
+    // With a second admin present, demotion is allowed again.
+    const secondAdmin = await request(app)
+      .post(`/api/organizations/${org.organizationId}/users`)
+      .set(bearer(org.token))
+      .send({
+        name: "Adam Admin",
+        email: "adam@example.com",
+        password: "admin-password-2",
+        role: "ADMIN",
+      });
+    expect(secondAdmin.status).toBe(201);
+
+    const demoteNowAllowed = await request(app)
+      .patch(`/api/organizations/${org.organizationId}/users/${org.userId}`)
+      .set(bearer(org.token))
+      .send({ role: "MANAGER" });
+    expect(demoteNowAllowed.status).toBe(200);
+
+    // The second admin is now the last active admin: demotion is blocked,
+    // and self-deactivation keeps its existing 400.
+    const secondLogin = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "adam@example.com", password: "admin-password-2" });
+    expect(secondLogin.status).toBe(200);
+    const secondToken = secondLogin.body.token as string;
+    const secondId = secondAdmin.body.user.id as string;
+
+    const demoteLast = await request(app)
+      .patch(`/api/organizations/${org.organizationId}/users/${secondId}`)
+      .set(bearer(secondToken))
+      .send({ role: "MANAGER" });
+    expect(demoteLast.status).toBe(409);
+
+    const deactivateLast = await request(app)
+      .patch(`/api/organizations/${org.organizationId}/users/${secondId}`)
+      .set(bearer(secondToken))
+      .send({ isActive: false });
+    expect(deactivateLast.status).toBe(400);
+  });
 });
