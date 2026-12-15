@@ -1,8 +1,8 @@
 import "dotenv/config";
 
-import { createApp } from "./app";
-import { env } from "./config/env";
-import { prisma } from "./config/prisma";
+import { createApp } from "./app.js";
+import { env } from "./config/env.js";
+import { prisma } from "./config/prisma.js";
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 

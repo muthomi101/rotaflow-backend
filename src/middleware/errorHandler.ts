@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma } from "../generated/prisma/client.js";
 import type { NextFunction, Request, Response } from "express";
 
 /** An error with an intended HTTP status. 4xx messages are safe to expose. */

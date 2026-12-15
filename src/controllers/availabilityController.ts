@@ -1,10 +1,10 @@
 import type { Request, Response } from "express";
 
-import { prisma } from "../config/prisma";
-import { HttpError } from "../middleware/errorHandler";
-import { paramValue } from "../utils/params";
-import { paginated, parsePagination } from "../utils/pagination";
-import type { CreateAvailabilityBody } from "../validation/schemas";
+import { prisma } from "../config/prisma.js";
+import { HttpError } from "../middleware/errorHandler.js";
+import { paramValue } from "../utils/params.js";
+import { paginated, parsePagination } from "../utils/pagination.js";
+import type { CreateAvailabilityBody } from "../validation/schemas.js";
 
 function parseDateInput(value: string): Date {
   return new Date(`${value}T00:00:00.000Z`);

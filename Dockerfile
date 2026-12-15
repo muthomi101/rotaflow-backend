@@ -3,9 +3,10 @@ FROM node:22-alpine AS build
 WORKDIR /app
 
 COPY package*.json ./
-# The Prisma schema must be present before `npm ci`: the postinstall script
-# runs `prisma generate`, which fails without it.
+# The Prisma schema (and config) must be present before `npm ci`: the
+# postinstall script runs `prisma generate`, which fails without them.
 COPY prisma ./prisma
+COPY prisma.config.ts ./
 RUN npm ci
 
 COPY tsconfig*.json ./
@@ -21,11 +22,10 @@ ENV NODE_ENV=production
 COPY package*.json ./
 COPY prisma ./prisma
 # --ignore-scripts: the package postinstall (`prisma generate`) needs the
-# Prisma CLI (a devDependency); the generated client is copied in below.
+# Prisma CLI (a devDependency); the generated client is compiled into
+# dist/ along with the rest of src/ and copied in below.
 RUN npm ci --omit=dev --ignore-scripts
 
-COPY --from=build /app/node_modules/.prisma ./node_modules/.prisma
-COPY --from=build /app/node_modules/@prisma/client ./node_modules/@prisma/client
 COPY --from=build /app/dist ./dist
 
 USER node

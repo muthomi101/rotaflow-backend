@@ -35,14 +35,14 @@ jobs:
       - run: npm run typecheck
       # Gate on production dependencies only: devDependencies (Vitest,
       # Prisma CLI) never ship in the runtime image.
-      # Level is `critical` (not `high`) because the remaining high-severity
-      # findings are transitive via Prisma 6's config loader (effect /
-      # deepmerge-ts): their only fix is the Prisma 7 major upgrade, tracked
-      # as a follow-up. They parse our own schema/config at startup — no
-      # attacker-controlled input reaches them. Tighten this to `high` once
-      # Prisma is upgraded.
+      # Level is `high` since the Prisma 7 upgrade: @prisma/config now
+      # ships deepmerge-ts 8.x (clears that high), and `effect` is pinned
+      # past GHSA-7589-6fvf-x4pw via the `overrides` field in package.json
+      # (@prisma/config@7.10.1 pins a vulnerable effect@3.20.0 exactly).
+      # Remaining moderates are swagger-jsdoc -> glob/minimatch, whose
+      # patched versions sit outside swagger-jsdoc's declared ranges.
       - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=critical
+        run: npm audit --omit=dev --audit-level=high
       - name: Scan for leaked secrets
         uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
         env:

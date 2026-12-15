@@ -1,9 +1,9 @@
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
-import { createApp } from "../../src/app";
-import { prisma } from "../../src/config/prisma";
-import { bearer, registerOrg, type RegisteredOrg } from "../helpers";
+import { createApp } from "../../src/app.js";
+import { prisma } from "../../src/config/prisma.js";
+import { bearer, registerOrg, type RegisteredOrg } from "../helpers.js";
 
 /**
  * Integration suite: schedule periods, deterministic generation, coverage

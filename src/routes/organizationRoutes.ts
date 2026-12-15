@@ -1,19 +1,19 @@
 import express from "express";
 
-import * as organizationController from "../controllers/organizationController";
-import * as userController from "../controllers/userController";
-import { organizationScope, requireAuth, requireRole } from "../middleware/auth";
-import { validate } from "../middleware/validate";
+import * as organizationController from "../controllers/organizationController.js";
+import * as userController from "../controllers/userController.js";
+import { organizationScope, requireAuth, requireRole } from "../middleware/auth.js";
+import { validate } from "../middleware/validate.js";
 import {
   createUserSchema,
   organizationParamsSchema,
   organizationUserParamsSchema,
   updateOrganizationSchema,
   updateUserSchema,
-} from "../validation/schemas";
-import employeeRoutes from "./employeeRoutes";
-import roleRoutes from "./roleRoutes";
-import schedulePeriodRoutes from "./schedulePeriodRoutes";
+} from "../validation/schemas.js";
+import employeeRoutes from "./employeeRoutes.js";
+import roleRoutes from "./roleRoutes.js";
+import schedulePeriodRoutes from "./schedulePeriodRoutes.js";
 
 const router = express.Router();
 

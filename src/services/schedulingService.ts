@@ -1,7 +1,7 @@
-import { prisma } from "../config/prisma";
-import { HttpError } from "../middleware/errorHandler";
-import type { GeneratePeriodBody } from "../validation/schemas";
-import { buildSchedule, type EngineEmployee } from "./schedulingEngine";
+import { prisma } from "../config/prisma.js";
+import { HttpError } from "../middleware/errorHandler.js";
+import type { GeneratePeriodBody } from "../validation/schemas.js";
+import { buildSchedule, type EngineEmployee } from "./schedulingEngine.js";
 
 const DAY_MS = 86_400_000;
 /** Work days before the period start that seed cross-period fairness. */
