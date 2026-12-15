@@ -13,17 +13,45 @@ const app = createApp(
 );
 
 describe("app skeleton", () => {
-  it("GET /health returns ok", async () => {
-    const res = await request(app).get("/health");
+  it("GET /health/live returns ok without touching the database", async () => {
+    const res = await request(app).get("/health/live");
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("ok");
     expect(typeof res.body.timestamp).toBe("string");
+  });
+
+  it("GET /health/ready reports db state (200) or not_ready (503)", async () => {
+    const res = await request(app).get("/health/ready");
+    expect([200, 503]).toContain(res.status);
+    expect(res.body.db).toMatch(/^(up|down)$/);
+    expect(res.headers["x-request-id"]).toEqual(expect.any(String));
   });
 
   it("GET / returns the running message", async () => {
     const res = await request(app).get("/");
     expect(res.status).toBe(200);
     expect(res.text).toContain("Rotaflow backend is running.");
+  });
+
+  it("unknown routes return the JSON 404 handler", async () => {
+    const res = await request(app).get("/no-such-route");
+    expect(res.status).toBe(404);
+    expect(res.body.message).toContain("Route not found");
+  });
+
+  it("malformed JSON returns 400 via the central error handler", async () => {
+    const res = await request(app)
+      .post("/api/employers/login")
+      .set("Content-Type", "application/json")
+      .send("{not json");
+    expect(res.status).toBe(400);
+    expect(res.body.message).toContain("Malformed JSON");
+    expect(res.body.requestId).toEqual(expect.any(String));
+  });
+
+  it("disallowed CORS origin returns 403", async () => {
+    const res = await request(app).get("/health/live").set("Origin", "http://evil.example");
+    expect(res.status).toBe(403);
   });
 });
 

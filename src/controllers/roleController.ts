@@ -24,7 +24,8 @@ export const createRole = async (req: Request, res: Response) => {
     });
     res.status(201).json({ message: "Role created", role });
   } catch (error) {
-    res.status(500).json({ message: "Server error", error: (error as Error).message });
+    console.error(error);
+    res.status(500).json({ message: "Server error" });
   }
 };
 
@@ -35,7 +36,8 @@ export const getRoles = async (req: Request, res: Response) => {
     const roles = await prisma.role.findMany({ where: { employerId } });
     res.status(200).json(roles);
   } catch (error) {
-    res.status(500).json({ message: "Server error", error: (error as Error).message });
+    console.error(error);
+    res.status(500).json({ message: "Server error" });
   }
 };
 
@@ -50,7 +52,8 @@ export const getRoleById = async (req: Request, res: Response) => {
     }
     res.status(200).json(role);
   } catch (error) {
-    res.status(500).json({ message: "Server error", error: (error as Error).message });
+    console.error(error);
+    res.status(500).json({ message: "Server error" });
   }
 };
 
@@ -79,7 +82,8 @@ export const updateRole = async (req: Request, res: Response) => {
 
     res.status(200).json({ message: "Role updated", role: updated });
   } catch (error) {
-    res.status(500).json({ message: "Server error", error: (error as Error).message });
+    console.error(error);
+    res.status(500).json({ message: "Server error" });
   }
 };
 
@@ -97,6 +101,7 @@ export const deleteRole = async (req: Request, res: Response) => {
     await prisma.role.delete({ where: { id } });
     res.status(200).json({ message: "Role deleted" });
   } catch (error) {
-    res.status(500).json({ message: "Server error", error: (error as Error).message });
+    console.error(error);
+    res.status(500).json({ message: "Server error" });
   }
 };

@@ -25,6 +25,12 @@ describe.skipIf(!hasTestDb)("employers, employees, roles & schedule", () => {
     await prisma.$disconnect();
   });
 
+  it("GET /health/ready reports the database as up", async () => {
+    const res = await request(app).get("/health/ready");
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ status: "ready", db: "up" });
+  });
+
   it("registers, logs in, and rejects duplicate national IDs", async () => {
     const payload = {
       name: "Jane Employer",

@@ -159,6 +159,7 @@ export const deleteEmployee = async (req: Request, res: Response) => {
 
     res.status(200).json({ message: "Employee deleted" });
   } catch (error) {
-    res.status(500).json({ message: "Server error", error: (error as Error).message });
+    console.error(error);
+    res.status(500).json({ message: "Server error" });
   }
 };

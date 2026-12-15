@@ -6,29 +6,26 @@ on:
   pull_request:
     branches: [main]
 
+# Least privilege: this workflow only reads the repo.
+permissions:
+  contents: read
+
+# Cancel superseded PR runs; never cancel runs on main.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  check:
+  static:
+    name: Lint, format, types, audit, secret scan
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: rotaflow_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
-    env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/rotaflow_test?schema=public
-      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/rotaflow_test?schema=public
-      JWT_SECRET: ci-test-secret
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # full history for the secret scan
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -36,8 +33,101 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck
+      # Gate on production dependencies only: devDependencies (Vitest,
+      # Prisma CLI) never ship in the runtime image.
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - name: Scan for leaked secrets
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  integration:
+    name: Tests against Postgres + Docker smoke test
+    needs: static
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # No hard-coded credentials anywhere: generate ephemeral ones per run
+      # and mask them so they never appear in logs.
+      - name: Generate ephemeral test secrets
+        run: |
+          PG_PASSWORD="$(openssl rand -hex 20)"
+          JWT_VALUE="$(openssl rand -hex 32)"
+          echo "::add-mask::$PG_PASSWORD"
+          echo "::add-mask::$JWT_VALUE"
+          {
+            echo "PG_PASSWORD=$PG_PASSWORD"
+            echo "JWT_SECRET=$JWT_VALUE"
+            echo "DATABASE_URL=postgresql://postgres:$PG_PASSWORD@localhost:5432/rotaflow_test?schema=public"
+            echo "TEST_DATABASE_URL=postgresql://postgres:$PG_PASSWORD@localhost:5432/rotaflow_test?schema=public"
+          } >> "$GITHUB_ENV"
+
+      - name: Start Postgres and wait until healthy
+        run: |
+          docker network create rotaflow-ci
+          docker run -d --name rotaflow-pg --network rotaflow-ci \
+            -e POSTGRES_USER=postgres \
+            -e POSTGRES_PASSWORD="$PG_PASSWORD" \
+            -e POSTGRES_DB=rotaflow_test \
+            -p 5432:5432 postgres:16-alpine
+          for i in $(seq 1 30); do
+            if docker exec rotaflow-pg pg_isready -U postgres >/dev/null 2>&1; then
+              echo "Postgres is ready."
+              break
+            fi
+            sleep 1
+          done
+          docker exec rotaflow-pg pg_isready -U postgres
+
+      - run: npm ci
       - run: npm run build
       - run: npx prisma migrate deploy
       - run: npm run test:unit
       - run: npm run test:integration
-      - run: docker build -t rotaflow-backend:ci .
+
+      - name: Build Docker image
+        run: docker build -t rotaflow-backend:ci .
+
+      - name: Smoke-test the built image (readiness + HEALTHCHECK)
+        run: |
+          docker run -d --name rotaflow-app --network rotaflow-ci \
+            -e DATABASE_URL="postgresql://postgres:$PG_PASSWORD@rotaflow-pg:5432/rotaflow_test?schema=public" \
+            -e JWT_SECRET="$JWT_SECRET" \
+            -p 5050:5000 rotaflow-backend:ci
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:5050/health/ready >/dev/null; then
+              echo "App readiness probe passed."
+              break
+            fi
+            sleep 2
+          done
+          curl -sf http://localhost:5050/health/ready
+          for i in $(seq 1 30); do
+            if [ "$(docker inspect --format '{{.State.Health.Status}}' rotaflow-app)" = "healthy" ]; then
+              echo "Docker HEALTHCHECK report: healthy."
+              break
+            fi
+            sleep 2
+          done
+          test "$(docker inspect --format '{{.State.Health.Status}}' rotaflow-app)" = "healthy"
+
+      - name: Dump container logs on failure
+        if: failure()
+        run: |
+          docker logs rotaflow-app || true
+          docker logs rotaflow-pg || true
+
+      - name: Cleanup
+        if: always()
+        run: |
+          docker rm -f rotaflow-app rotaflow-pg || true
+          docker network rm rotaflow-ci || true
