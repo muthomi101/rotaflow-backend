@@ -63,7 +63,6 @@ describe("app skeleton", () => {
     expect(res.headers["x-powered-by"]).toBeUndefined();
   });
 
-
   it("applies TRUST_PROXY_HOPS from config", () => {
     const proxyApp = createApp(
       loadEnv({
@@ -73,6 +72,8 @@ describe("app skeleton", () => {
       }),
     );
     expect(proxyApp.get("trust proxy")).toBe(1);
+  });
+
   it("allows same-origin requests (e.g. Scalar try-it) regardless of CORS_ORIGINS", async () => {
     const res = await request(app)
       .get("/health/live")

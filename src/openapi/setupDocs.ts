@@ -1,7 +1,7 @@
 import { Scalar } from "@scalar/express-api-reference";
 import type { Express } from "express";
 
-import { openApiSpec } from "./spec";
+import { openApiSpec } from "./spec.js";
 
 /**
  * Serve the OpenAPI document at /openapi.json and render it with Scalar

@@ -69,6 +69,33 @@ const dateString = {
   description: "Calendar date in YYYY-MM-DD format",
 };
 
+const pageParam = {
+  name: "page",
+  in: "query" as const,
+  required: false,
+  description: "Page number (default 1)",
+  schema: { type: "integer", minimum: 1, default: 1 },
+};
+const limitParam = {
+  name: "limit",
+  in: "query" as const,
+  required: false,
+  description: "Items per page (default 25, maximum 200; larger values are rejected with 400)",
+  schema: { type: "integer", minimum: 1, maximum: 200, default: 25 },
+};
+const paginationParams = [pageParam, limitParam];
+const paginatedSchema = (item: string) => ({
+  type: "object",
+  required: ["data", "total", "page", "limit"],
+  properties: {
+    data: { type: "array", items: ref(item) },
+    total: { type: "integer" },
+    page: { type: "integer", minimum: 1 },
+    limit: { type: "integer", minimum: 1, maximum: 200 },
+  },
+});
+const paginationError = errorResponse("Invalid page/limit query parameters, or invalid path UUIDs");
+
 export const openApiSpec = {
   openapi: "3.1.0",
   info: {
@@ -80,7 +107,9 @@ export const openApiSpec = {
       "generation, per-day role coverage, and a publish lock. " +
       "Register/login are public; all other /api routes require a Bearer JWT for the " +
       "caller's own organization. Request bodies are validated with Zod (strict objects: " +
-      "unknown fields are rejected with 400).",
+      "unknown fields are rejected with 400). " +
+      "List endpoints accept ?page=&limit= (default page 1, limit 25, max 200) and return " +
+      "{data,total,page,limit}. Emails are trimmed and lowercased (they are identity keys).",
   },
   tags: [
     { name: "Auth", description: "Registration, login, profile, password change" },
@@ -267,16 +296,16 @@ export const openApiSpec = {
       },
       get: {
         operationId: "listUsers",
-        summary: "List users in the organization (ADMIN only)",
+        summary: "List users in the organization (ADMIN only, paginated)",
         tags: ["Users"],
         security: secured,
-        parameters: orgParams,
+        parameters: [organizationIdParam, ...paginationParams],
         responses: {
-          "200": jsonResponse("List of users (public fields only)", {
-            type: "array",
-            items: ref("PublicUser"),
-          }),
-          "400": validationErrorResponse("organizationId must be a UUID"),
+          "200": jsonResponse(
+            "Paginated list of users (public fields only)",
+            ref("PaginatedPublicUser"),
+          ),
+          "400": validationErrorResponse("organizationId must be a UUID, or invalid page/limit"),
           ...adminErrors,
         },
       },
@@ -320,15 +349,16 @@ export const openApiSpec = {
       },
       get: {
         operationId: "listEmployees",
-        summary: "List employees in the organization",
+        summary: "List employees in the organization (paginated)",
         tags: ["Employees"],
         security: secured,
-        parameters: orgParams,
+        parameters: [organizationIdParam, ...paginationParams],
         responses: {
-          "200": jsonResponse("List of employees (with role, if any)", {
-            type: "array",
-            items: ref("Employee"),
-          }),
+          "200": jsonResponse(
+            "Paginated list of employees (with role, if any)",
+            ref("PaginatedEmployees"),
+          ),
+          "400": paginationError,
           ...protectedErrors,
         },
       },
@@ -368,7 +398,7 @@ export const openApiSpec = {
       },
       delete: {
         operationId: "deleteEmployee",
-        summary: "Delete an employee (and their schedule assignments)",
+        summary: "Delete an employee (blocked once they appear in a published period)",
         tags: ["Employees"],
         security: secured,
         parameters: [organizationIdParam, employeeIdParam],
@@ -376,6 +406,9 @@ export const openApiSpec = {
           "200": messageResponse("Employee deleted"),
           "400": validationErrorResponse("id must be a UUID"),
           "404": errorResponse("Employee not found"),
+          "409": errorResponse(
+            "Employee has assignments in a published period and cannot be deleted",
+          ),
           ...protectedErrors,
         },
       },
@@ -402,15 +435,13 @@ export const openApiSpec = {
       },
       get: {
         operationId: "listAvailabilities",
-        summary: "List an employee's availabilities (ordered by start date)",
+        summary: "List an employee's availabilities (ordered by start date, paginated)",
         tags: ["Employees"],
         security: secured,
-        parameters: [organizationIdParam, employeeIdParam],
+        parameters: [organizationIdParam, employeeIdParam, ...paginationParams],
         responses: {
-          "200": jsonResponse("List of availabilities", {
-            type: "array",
-            items: ref("Availability"),
-          }),
+          "200": jsonResponse("Paginated list of availabilities", ref("PaginatedAvailabilities")),
+          "400": paginationError,
           "404": errorResponse("Employee not found"),
           ...protectedErrors,
         },
@@ -449,12 +480,13 @@ export const openApiSpec = {
       },
       get: {
         operationId: "listRoles",
-        summary: "List roles in the organization",
+        summary: "List roles in the organization (paginated)",
         tags: ["Roles"],
         security: secured,
-        parameters: orgParams,
+        parameters: [organizationIdParam, ...paginationParams],
         responses: {
-          "200": jsonResponse("List of roles", { type: "array", items: ref("Role") }),
+          "200": jsonResponse("Paginated list of roles", ref("PaginatedRoles")),
+          "400": paginationError,
           ...protectedErrors,
         },
       },
@@ -475,7 +507,8 @@ export const openApiSpec = {
       },
       put: {
         operationId: "updateRole",
-        summary: "Update a role (omitted fields keep current values)",
+        summary:
+          "Update a role (omitted fields keep current values; name/minPerDay locked once used in a published schedule)",
         tags: ["Roles"],
         security: secured,
         parameters: [organizationIdParam, roleIdParam],
@@ -484,13 +517,16 @@ export const openApiSpec = {
           "200": jsonResponse("Role updated", ref("RoleResponse")),
           "400": validationErrorResponse(),
           "404": errorResponse("Role not found"),
-          "409": errorResponse("A role with this name already exists in the organization"),
+          "409": errorResponse(
+            "A role with this name already exists, or the role is used by a published schedule and its name/coverage minimum cannot be changed",
+          ),
           ...protectedErrors,
         },
       },
       delete: {
         operationId: "deleteRole",
-        summary: "Delete a role (employees referencing it have their role cleared)",
+        summary:
+          "Delete a role (employees referencing it have their role cleared; blocked once used in a published schedule)",
         tags: ["Roles"],
         security: secured,
         parameters: [organizationIdParam, roleIdParam],
@@ -498,6 +534,7 @@ export const openApiSpec = {
           "200": messageResponse("Role deleted"),
           "400": validationErrorResponse("id must be a UUID"),
           "404": errorResponse("Role not found"),
+          "409": errorResponse("Role is used by a published schedule and cannot be deleted"),
           ...protectedErrors,
         },
       },
@@ -505,7 +542,8 @@ export const openApiSpec = {
     "/api/organizations/{organizationId}/schedule-periods": {
       post: {
         operationId: "createPeriod",
-        summary: "Create a dated schedule period (DRAFT, max 366 days)",
+        summary:
+          "Create a dated schedule period (DRAFT, max 366 days, must not overlap another period)",
         tags: ["Schedule Periods"],
         security: secured,
         parameters: orgParams,
@@ -515,20 +553,22 @@ export const openApiSpec = {
           "400": validationErrorResponse(
             "Invalid dates, end before start, or period over 366 days",
           ),
+          "409": errorResponse("Overlaps an existing period for this organization"),
           ...protectedErrors,
         },
       },
       get: {
         operationId: "listPeriods",
-        summary: "List schedule periods (ordered by start date)",
+        summary: "List schedule periods (ordered by start date, paginated)",
         tags: ["Schedule Periods"],
         security: secured,
-        parameters: orgParams,
+        parameters: [organizationIdParam, ...paginationParams],
         responses: {
-          "200": jsonResponse("List of periods (with assignment counts)", {
-            type: "array",
-            items: ref("SchedulePeriod"),
-          }),
+          "200": jsonResponse(
+            "Paginated list of periods (with assignment counts)",
+            ref("PaginatedSchedulePeriods"),
+          ),
+          "400": paginationError,
           ...protectedErrors,
         },
       },
@@ -558,7 +598,9 @@ export const openApiSpec = {
           "200": jsonResponse("Schedule period updated", ref("PeriodResponse")),
           "400": validationErrorResponse("Invalid dates or end before start"),
           "404": errorResponse("Schedule period not found"),
-          "409": errorResponse("Published periods cannot be modified"),
+          "409": errorResponse(
+            "Published periods cannot be modified, or the new range overlaps another period",
+          ),
           ...protectedErrors,
         },
       },
@@ -592,11 +634,14 @@ export const openApiSpec = {
           ),
           "400": validationErrorResponse(),
           "404": errorResponse("Schedule period not found, or no employees found"),
-          "409": errorResponse("Period is published and cannot be regenerated"),
+          "409": errorResponse(
+            "Period is published and cannot be regenerated, or the period changed during generation (retry)",
+          ),
           "422": jsonResponse(
             "Minimum per-day role coverage cannot be met; nothing persisted",
             ref("GenerateUnfilledError"),
           ),
+          "429": errorResponse("Too many generation requests (30 per 15 minutes)"),
           ...protectedErrors,
         },
       },
@@ -604,7 +649,8 @@ export const openApiSpec = {
     "/api/organizations/{organizationId}/schedule-periods/{periodId}/publish": {
       post: {
         operationId: "publishPeriod",
-        summary: "Publish a period (locks edits/regeneration; idempotent)",
+        summary:
+          "Publish a period with complete, in-range, coverage-meeting assignments (locks edits/regeneration; idempotent)",
         tags: ["Schedule Periods"],
         security: secured,
         parameters: [organizationIdParam, periodIdParam],
@@ -612,6 +658,13 @@ export const openApiSpec = {
           "200": jsonResponse("Schedule period published", ref("PeriodResponse")),
           "400": validationErrorResponse("periodId must be a UUID"),
           "404": errorResponse("Schedule period not found"),
+          "409": errorResponse(
+            "No assignments generated yet, or assignments are stale/incomplete for the period dates (regenerate first)",
+          ),
+          "422": jsonResponse(
+            "Assignments would miss minimum per-day role coverage",
+            ref("GenerateUnfilledError"),
+          ),
           ...protectedErrors,
         },
       },
@@ -619,7 +672,7 @@ export const openApiSpec = {
     "/api/organizations/{organizationId}/schedule-periods/{periodId}/assignments": {
       get: {
         operationId: "listAssignments",
-        summary: "List assignments for a period, optionally within from/to dates",
+        summary: "List assignments for a period, optionally within from/to dates (paginated)",
         tags: ["Schedule Periods"],
         security: secured,
         parameters: [
@@ -639,13 +692,16 @@ export const openApiSpec = {
             description: "End date (YYYY-MM-DD); clamped to the period, defaults to period end",
             schema: dateString,
           },
+          ...paginationParams,
         ],
         responses: {
-          "200": jsonResponse("Assignments ordered by date then employee", {
-            type: "array",
-            items: ref("Assignment"),
-          }),
-          "400": validationErrorResponse("Query dates must be valid YYYY-MM-DD dates"),
+          "200": jsonResponse(
+            "Paginated assignments ordered by date then employee",
+            ref("PaginatedAssignments"),
+          ),
+          "400": validationErrorResponse(
+            "Query dates must be valid YYYY-MM-DD dates, or invalid page/limit",
+          ),
           "404": errorResponse("Schedule period not found"),
           ...protectedErrors,
         },
@@ -1146,13 +1202,19 @@ export const openApiSpec = {
           employeeName: { type: "string" },
           employeeRole: {
             type: ["string", "null"],
-            description: "Role name of the employee, or null",
+            description: "Role name snapshotted at generation time, or null",
           },
           roleId: { type: ["string", "null"], format: "uuid" },
           date: { type: "string", format: "date", example: "2026-01-05" },
           status: { type: "string", enum: ["work", "rest"] },
         },
       },
+      PaginatedPublicUser: paginatedSchema("PublicUser"),
+      PaginatedEmployees: paginatedSchema("Employee"),
+      PaginatedAvailabilities: paginatedSchema("Availability"),
+      PaginatedRoles: paginatedSchema("Role"),
+      PaginatedSchedulePeriods: paginatedSchema("SchedulePeriod"),
+      PaginatedAssignments: paginatedSchema("Assignment"),
       HealthLive: {
         type: "object",
         required: ["status", "timestamp"],

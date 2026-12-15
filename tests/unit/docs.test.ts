@@ -1,9 +1,9 @@
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 
-import { createApp } from "../../src/app";
-import { loadEnv } from "../../src/config/env";
-import { openApiSpec } from "../../src/openapi/spec";
+import { createApp } from "../../src/app.js";
+import { loadEnv } from "../../src/config/env.js";
+import { openApiSpec } from "../../src/openapi/spec.js";
 
 const app = createApp(
   loadEnv({
