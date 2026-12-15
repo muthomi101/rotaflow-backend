@@ -3,6 +3,7 @@ import type { Request, Response } from "express";
 import { prisma } from "../config/prisma";
 import { HttpError } from "../middleware/errorHandler";
 import { paramValue } from "../utils/params";
+import { paginated, parsePagination } from "../utils/pagination";
 import type { CreateAvailabilityBody } from "../validation/schemas";
 
 function parseDateInput(value: string): Date {
@@ -44,11 +45,18 @@ export const listAvailabilities = async (req: Request, res: Response) => {
 
   await assertEmployeeInOrganization(organizationId, employeeId);
 
-  const availabilities = await prisma.employeeAvailability.findMany({
-    where: { employeeId, organizationId },
-    orderBy: { startDate: "asc" },
-  });
-  res.json(availabilities);
+  const pagination = parsePagination(req.query);
+  const where = { employeeId, organizationId };
+  const [availabilities, total] = await prisma.$transaction([
+    prisma.employeeAvailability.findMany({
+      where,
+      orderBy: [{ startDate: "asc" }, { id: "asc" }],
+      skip: pagination.skip,
+      take: pagination.limit,
+    }),
+    prisma.employeeAvailability.count({ where }),
+  ]);
+  res.json(paginated(availabilities, total, pagination));
 };
 
 export const deleteAvailability = async (req: Request, res: Response) => {

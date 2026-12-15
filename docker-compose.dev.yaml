@@ -1,0 +1,30 @@
+# Development overrides — always layer over the base file:
+#   docker compose -f docker-compose.yaml -f docker-compose.dev.yaml up
+#
+# Adds the dev build stage (tsx + Prisma CLI), a live source bind mount with
+# tsx watch, and the disposable test database. The base file's one-off
+# `migrate` job is reused unchanged (it already builds the dev stage).
+services:
+  backend:
+    build:
+      context: .
+      target: build
+    environment:
+      NODE_ENV: development
+    # Development-only bind mount (the production base has none).
+    volumes:
+      - .:/app
+      - /app/node_modules
+    command: npm run dev
+
+  # Disposable test database: `docker compose -f docker-compose.yaml -f docker-compose.dev.yaml --profile test up -d test-db`
+  # (local-only; password is for the throwaway instance on the TEST_DB_PORT host port)
+  test-db:
+    image: postgres:16-alpine
+    profiles: ["test"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: rotaflow_test
+    ports:
+      - "${TEST_DB_PORT:-5433}:5432"

@@ -27,7 +27,7 @@ const orgParams = validate({ params: organizationParamsSchema });
  * @swagger
  * tags:
  *   name: Organizations
- *   description: Organizations, their login users, employees, roles and schedules
+ *   description: Organizations, their login users, employees, roles and schedules. List endpoints accept ?page=&limit= (default page 1, limit 25, max limit 200) and return {data,total,page,limit}.
  */
 
 /**
@@ -118,7 +118,7 @@ router.delete(
  *     security: [{ bearerAuth: [] }]
  *     parameters: [{ in: path, name: organizationId, required: true, schema: { type: string, format: uuid } }]
  *     responses:
- *       200: { description: Users (password hashes never included) }
+ *       200: { description: Paginated users (password hashes never included) }
  */
 router.post(
   "/:organizationId/users",

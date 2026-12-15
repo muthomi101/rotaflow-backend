@@ -1,14 +1,20 @@
+# Production-shaped base. Development overrides live in
+# docker-compose.dev.yaml — run dev with:
+#   docker compose -f docker-compose.yaml -f docker-compose.dev.yaml up
+#
+# Secrets are required (no silent defaults): compose fails fast unless
+# POSTGRES_PASSWORD and JWT_SECRET are provided via the environment or a
+# gitignored .env file (see .env.example). Host ports are overridable via
+# POSTGRES_PORT / PORT for side-by-side worktrees.
 services:
   db:
     image: postgres:16-alpine
-    # POSTGRES_PASSWORD is required (no silent default): compose fails fast
-    # unless it is provided via the environment or a gitignored .env file.
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required - set it in .env (see .env.example)}
       POSTGRES_DB: ${POSTGRES_DB:-rotaflow}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     restart: unless-stopped
@@ -19,34 +25,38 @@ services:
       retries: 10
       start_period: 10s
 
-  # Disposable test database: `docker compose --profile test up -d test-db`
-  # (local-only; password is for the throwaway instance on localhost:5433)
-  test-db:
-    image: postgres:16-alpine
-    profiles: ["test"]
+  # One-off migration job. Uses the `build` stage because the Prisma CLI is
+  # a devDependency and is deliberately absent from the slim runtime image.
+  # Runs `prisma migrate deploy` and exits; the backend waits for success.
+  migrate:
+    build:
+      context: .
+      target: build
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: rotaflow_test
-    ports:
-      - "5433:5432"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/${POSTGRES_DB:-rotaflow}?schema=public
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
 
   backend:
     build:
       context: .
-      # Dev image needs devDependencies (tsx); the final stage is the
-      # production runtime with --omit=dev.
-      target: build
+      target: runtime
     ports:
-      - "5000:5000"
+      - "${PORT:-5000}:5000"
     environment:
-      NODE_ENV: development
+      NODE_ENV: production
+      # Container-internal listen port is fixed; ${PORT} above is only the
+      # published host port.
       PORT: 5000
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/${POSTGRES_DB:-rotaflow}?schema=public
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required - set it in .env (see .env.example)}
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
     healthcheck:
       test:
@@ -58,11 +68,6 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
-    # Development-only bind mount (production compose is handled separately).
-    volumes:
-      - .:/app
-      - /app/node_modules
-    command: npm run dev
 
 volumes:
   pgdata:

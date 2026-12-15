@@ -5,6 +5,7 @@ import { prisma } from "../config/prisma";
 import { HttpError } from "../middleware/errorHandler";
 import { publicUserSelect } from "../services/authService";
 import { paramValue } from "../utils/params";
+import { paginated, parsePagination } from "../utils/pagination";
 import type { CreateUserBody, UpdateUserBody } from "../validation/schemas";
 
 export const createUser = async (req: Request, res: Response) => {
@@ -23,12 +24,19 @@ export const createUser = async (req: Request, res: Response) => {
 };
 
 export const listUsers = async (req: Request, res: Response) => {
-  const users = await prisma.user.findMany({
-    where: { organizationId: paramValue(req.params.organizationId) },
-    select: publicUserSelect,
-    orderBy: { createdAt: "asc" },
-  });
-  res.json(users);
+  const organizationId = paramValue(req.params.organizationId);
+  const pagination = parsePagination(req.query);
+  const [users, total] = await prisma.$transaction([
+    prisma.user.findMany({
+      where: { organizationId },
+      select: publicUserSelect,
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      skip: pagination.skip,
+      take: pagination.limit,
+    }),
+    prisma.user.count({ where: { organizationId } }),
+  ]);
+  res.json(paginated(users, total, pagination));
 };
 
 export const updateUser = async (req: Request, res: Response) => {

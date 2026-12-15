@@ -3,6 +3,7 @@ import type { Request, Response } from "express";
 import { prisma } from "../config/prisma";
 import { HttpError } from "../middleware/errorHandler";
 import { paramValue } from "../utils/params";
+import { paginated, parsePagination } from "../utils/pagination";
 import type { CreateRoleBody, UpdateRoleBody } from "../validation/schemas";
 
 // Create a new role for an organization
@@ -30,10 +31,18 @@ export const createRole = async (req: Request, res: Response) => {
 
 // Get all roles for an organization
 export const getRoles = async (req: Request, res: Response) => {
-  const roles = await prisma.role.findMany({
-    where: { organizationId: paramValue(req.params.organizationId) },
-  });
-  res.status(200).json(roles);
+  const organizationId = paramValue(req.params.organizationId);
+  const pagination = parsePagination(req.query);
+  const [roles, total] = await prisma.$transaction([
+    prisma.role.findMany({
+      where: { organizationId },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      skip: pagination.skip,
+      take: pagination.limit,
+    }),
+    prisma.role.count({ where: { organizationId } }),
+  ]);
+  res.status(200).json(paginated(roles, total, pagination));
 };
 
 // Get a single role by id

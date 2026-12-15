@@ -108,10 +108,13 @@ describe.skipIf(!hasTestDb)("scheduling periods + generation", () => {
     expect(generated.body.assignmentsCreated).toBe(56);
 
     const assignmentsRes = await request(app)
-      .get(`/api/organizations/${org.organizationId}/schedule-periods/${period.id}/assignments`)
+      .get(
+        `/api/organizations/${org.organizationId}/schedule-periods/${period.id}/assignments?limit=200`,
+      )
       .set(bearer(org.token));
     expect(assignmentsRes.status).toBe(200);
-    const assignments = assignmentsRes.body as AssignmentRow[];
+    const assignments = assignmentsRes.body.data as AssignmentRow[];
+    expect(assignmentsRes.body.total).toBe(56);
     expect(assignments).toHaveLength(56);
 
     // Coverage: every day has ≥1 Manager and ≥1 Worker working.
@@ -160,18 +163,21 @@ describe.skipIf(!hasTestDb)("scheduling periods + generation", () => {
     expect(regenerated.status).toBe(201);
 
     const afterRes = await request(app)
-      .get(`/api/organizations/${org.organizationId}/schedule-periods/${period.id}/assignments`)
+      .get(
+        `/api/organizations/${org.organizationId}/schedule-periods/${period.id}/assignments?limit=200`,
+      )
       .set(bearer(org.token));
-    expect(signature(afterRes.body as AssignmentRow[])).toBe(before);
+    expect(signature(afterRes.body.data as AssignmentRow[])).toBe(before);
 
     // Date-range filtering works and clips to the period.
     const filtered = await request(app)
       .get(
-        `/api/organizations/${org.organizationId}/schedule-periods/${period.id}/assignments?from=2027-01-08&to=2027-01-14`,
+        `/api/organizations/${org.organizationId}/schedule-periods/${period.id}/assignments?from=2027-01-08&to=2027-01-14&limit=200`,
       )
       .set(bearer(org.token));
     expect(filtered.status).toBe(200);
-    expect(filtered.body).toHaveLength(28);
+    expect(filtered.body.data).toHaveLength(28);
+    expect(filtered.body.total).toBe(28);
 
     const malformed = await request(app)
       .get(
@@ -234,7 +240,8 @@ describe.skipIf(!hasTestDb)("scheduling periods + generation", () => {
     const assignments = await request(app)
       .get(`/api/organizations/${org.organizationId}/schedule-periods/${period.id}/assignments`)
       .set(bearer(org.token));
-    expect(assignments.body).toHaveLength(0);
+    expect(assignments.body.data).toHaveLength(0);
+    expect(assignments.body.total).toBe(0);
   });
 
   it("validates dates, generation options and cross-tenant access", async () => {

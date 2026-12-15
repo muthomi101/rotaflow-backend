@@ -3,6 +3,7 @@ import type { Request, Response } from "express";
 import { prisma } from "../config/prisma";
 import { HttpError } from "../middleware/errorHandler";
 import { paramValue } from "../utils/params";
+import { paginated, parsePagination } from "../utils/pagination";
 import type { CreateEmployeeBody, UpdateEmployeeBody } from "../validation/schemas";
 
 const employeeInclude = {
@@ -40,11 +41,19 @@ export const createEmployee = async (req: Request, res: Response) => {
 };
 
 export const getEmployees = async (req: Request, res: Response) => {
-  const employees = await prisma.employee.findMany({
-    where: { organizationId: paramValue(req.params.organizationId) },
-    include: employeeInclude,
-  });
-  res.json(employees);
+  const organizationId = paramValue(req.params.organizationId);
+  const pagination = parsePagination(req.query);
+  const [employees, total] = await prisma.$transaction([
+    prisma.employee.findMany({
+      where: { organizationId },
+      include: employeeInclude,
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      skip: pagination.skip,
+      take: pagination.limit,
+    }),
+    prisma.employee.count({ where: { organizationId } }),
+  ]);
+  res.json(paginated(employees, total, pagination));
 };
 
 export const getEmployeeById = async (req: Request, res: Response) => {
