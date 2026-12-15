@@ -46,7 +46,7 @@ async function main(): Promise<void> {
   const app = createApp(env);
   const server = app.listen(env.PORT, () => {
     console.log(`Server is running on port ${env.PORT}`);
-    console.log(`Swagger docs: http://localhost:${env.PORT}/api-docs`);
+    console.log(`API reference: http://localhost:${env.PORT}/api-reference`);
   });
 
   const shutdown = (signal: string): void => {
