@@ -20,15 +20,47 @@ const EXPECTED_PATHS = [
   "/health",
   "/health/live",
   "/health/ready",
-  "/api/employers/register",
-  "/api/employers/login",
-  "/api/employers",
-  "/api/employers/{id}",
-  "/api/employers/{employerId}/employees",
-  "/api/employers/{employerId}/employees/{id}",
-  "/api/employers/{employerId}/roles",
-  "/api/employers/{employerId}/roles/{id}",
-  "/api/employers/{employerId}/schedule",
+  "/api/auth/register",
+  "/api/auth/login",
+  "/api/auth/me",
+  "/api/auth/change-password",
+  "/api/organizations/{organizationId}",
+  "/api/organizations/{organizationId}/users",
+  "/api/organizations/{organizationId}/users/{userId}",
+  "/api/organizations/{organizationId}/employees",
+  "/api/organizations/{organizationId}/employees/{id}",
+  "/api/organizations/{organizationId}/employees/{id}/availabilities",
+  "/api/organizations/{organizationId}/employees/{id}/availabilities/{availabilityId}",
+  "/api/organizations/{organizationId}/roles",
+  "/api/organizations/{organizationId}/roles/{id}",
+  "/api/organizations/{organizationId}/schedule-periods",
+  "/api/organizations/{organizationId}/schedule-periods/{periodId}",
+  "/api/organizations/{organizationId}/schedule-periods/{periodId}/generate",
+  "/api/organizations/{organizationId}/schedule-periods/{periodId}/publish",
+  "/api/organizations/{organizationId}/schedule-periods/{periodId}/assignments",
+];
+
+// Public operations: health/root carry no security entry, register/login
+// opt out explicitly. Everything else requires the bearerAuth scheme.
+const PUBLIC_OPERATIONS: Array<[string, string]> = [
+  ["/api/auth/register", "post"],
+  ["/api/auth/login", "post"],
+];
+const PROTECTED_OPERATIONS: Array<[string, string]> = [
+  ["/api/auth/me", "get"],
+  ["/api/auth/change-password", "post"],
+  ["/api/organizations/{organizationId}", "get"],
+  ["/api/organizations/{organizationId}", "patch"],
+  ["/api/organizations/{organizationId}", "delete"],
+  ["/api/organizations/{organizationId}/users", "post"],
+  ["/api/organizations/{organizationId}/users", "get"],
+  ["/api/organizations/{organizationId}/users/{userId}", "patch"],
+  ["/api/organizations/{organizationId}/employees", "post"],
+  ["/api/organizations/{organizationId}/employees/{id}", "delete"],
+  ["/api/organizations/{organizationId}/roles/{id}", "put"],
+  ["/api/organizations/{organizationId}/schedule-periods", "post"],
+  ["/api/organizations/{organizationId}/schedule-periods/{periodId}/generate", "post"],
+  ["/api/organizations/{organizationId}/schedule-periods/{periodId}/publish", "post"],
 ];
 
 describe("API documentation (Scalar + OpenAPI)", () => {
@@ -50,16 +82,24 @@ describe("API documentation (Scalar + OpenAPI)", () => {
       (total, pathItem) => total + Object.keys(pathItem).length,
       0,
     );
-    expect(operationCount).toBe(21);
+    expect(operationCount).toBe(35);
   });
 
-  it("declares no authentication that the API does not enforce", async () => {
+  it("declares the JWT auth the API actually enforces", async () => {
     const res = await request(app).get("/openapi.json");
-    const serialized = JSON.stringify(res.body);
 
-    expect(serialized).not.toContain("bearerAuth");
-    expect(serialized).not.toContain('"security"');
-    expect(serialized).not.toContain("swagger");
+    expect(res.body.components.securitySchemes.bearerAuth).toMatchObject({
+      type: "http",
+      scheme: "bearer",
+    });
+
+    for (const [path, method] of PUBLIC_OPERATIONS) {
+      expect(res.body.paths[path][method].security).toEqual([]);
+    }
+    for (const [path, method] of PROTECTED_OPERATIONS) {
+      expect(res.body.paths[path][method].security).toEqual([{ bearerAuth: [] }]);
+    }
+    expect(JSON.stringify(res.body)).not.toContain("swagger");
   });
 
   it("only references component schemas that exist", async () => {
