@@ -85,14 +85,17 @@ jobs:
             -e POSTGRES_PASSWORD="$PG_PASSWORD" \
             -e POSTGRES_DB=rotaflow_test \
             -p 5432:5432 postgres:16-alpine
+          # Probe with a real query, not pg_isready: pg_isready also succeeds
+          # against the temporary init server, which then restarts and
+          # briefly rejects connections.
           for i in $(seq 1 30); do
-            if docker exec rotaflow-pg pg_isready -U postgres >/dev/null 2>&1; then
+            if docker exec rotaflow-pg psql -U postgres -d rotaflow_test -tAc 'SELECT 1' >/dev/null 2>&1; then
               echo "Postgres is ready."
               break
             fi
-            sleep 1
+            sleep 2
           done
-          docker exec rotaflow-pg pg_isready -U postgres
+          docker exec rotaflow-pg psql -U postgres -d rotaflow_test -tAc 'SELECT 1'
 
       - run: npm ci
       - run: npm run build
